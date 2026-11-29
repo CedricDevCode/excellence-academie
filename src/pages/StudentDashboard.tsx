@@ -27,6 +27,7 @@ const NAV_ITEMS = [
   { icon: <ShoppingCart size={18} />, label: "Mes achats", id: "purchases" },
   { icon: <FileText size={18} />, label: "Mon contrat", id: "contract" },
   { icon: <Bell size={18} />, label: "Notifications", id: "notifs" },
+  { icon: <MessageSquare size={18} />, label: "Messages", id: "messages" },
   { icon: <User size={18} />, label: "Profil", id: "profile" },
   { icon: <BookOpen size={18} />, label: "Blog", id: "blog" },
 ];
@@ -1285,14 +1286,9 @@ export default function StudentDashboard() {
       onLogout={handleLogout}
       primaryAction={{ label: "Ajouter une formation", onClick: () => setShowAddCourseModal(true), icon: <Plus size={14} /> }}
       extraNav={(
-        <div className="space-y-0.5">
-          <button type="button" onClick={() => setActiveTab('messages')} aria-current={activeTab === 'messages' ? 'page' : undefined} className={`flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-all ${activeTab === 'messages' ? 'bg-sidebar-accent text-sidebar-primary' : 'text-sidebar-foreground/70 hover:bg-sidebar-accent/50 hover:text-sidebar-foreground'}`}>
-            <MessageSquare size={18} /> <span className="flex-1 text-start">Messages</span>
-          </button>
-          <a href="/bibliotheque" className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-sidebar-foreground/70 hover:bg-sidebar-accent/50 hover:text-sidebar-foreground">
-            <BookOpen size={18} /> <span className="flex-1 text-start">Bibliothèque</span>
-          </a>
-        </div>
+        <a href="/bibliotheque" className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-sidebar-foreground/70 hover:bg-sidebar-accent/50 hover:text-sidebar-foreground">
+          <BookOpen size={18} /> <span className="flex-1 text-start">Bibliothèque</span>
+        </a>
       )}
     >
       {searchParams.get('added') === '1' && (

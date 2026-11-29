@@ -373,6 +373,7 @@ export default function ApexDashboardShell({
               ))}
             </div>
           ))}
+          {extraNav && <div className="border-t border-sidebar-border pt-3">{extraNav}</div>}
         </nav>
       </aside>
 

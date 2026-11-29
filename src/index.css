@@ -777,3 +777,24 @@
     bottom: calc(4.75rem + env(safe-area-inset-bottom)) !important;
   }
 }
+
+html.dark [data-landing-page] {
+  background-color: #0c0a07;
+  color: #f4eee3;
+}
+html.dark [data-landing-page] [class~="bg-white"],
+html.dark [data-landing-page] [class~="bg-surface-50"],
+html.dark [data-landing-page] [class~="bg-gray-50"] {
+  background-color: #17120c !important;
+}
+html.dark [data-landing-page] [class~="text-gray-900"],
+html.dark [data-landing-page] [class~="text-gray-800"],
+html.dark [data-landing-page] [class~="text-gray-700"],
+html.dark [data-landing-page] [class~="text-gray-600"],
+html.dark [data-landing-page] [class~="text-gray-500"] {
+  color: #f4eee3 !important;
+}
+html.dark [data-landing-page] [class~="border-gray-100"],
+html.dark [data-landing-page] [class~="border-gray-200"] {
+  border-color: #3a3021 !important;
+}

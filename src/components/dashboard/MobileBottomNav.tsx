@@ -1,5 +1,5 @@
 import { cloneElement, isValidElement, type ReactNode } from 'react';
-import { LayoutGrid } from 'lucide-react';
+import { LayoutGrid, MessageSquare } from 'lucide-react';
 import type { DashboardNavGroup, DashboardNavItem } from './ApexDashboardShell';
 
 type Props = {
@@ -12,12 +12,12 @@ type Props = {
 };
 
 const PRIORITY_IDS: Record<string, string[]> = {
-  ADMIN: ['dashboard', 'students', 'courses', 'payments'],
-  ACCOUNTANT: ['dashboard', 'revenues', 'expenses', 'receipts'],
-  SECRETARY: ['sessions', 'shop_products', 'shop_orders', 'notifs'],
-  TEACHER: ['dashboard', 'sessions', 'students', 'planning'],
-  PARENT: ['dashboard', 'children', 'payments', 'notifs'],
-  STUDENT: ['dashboard', 'payments', 'courses', 'evaluations'],
+  ADMIN: ['dashboard', 'students', 'courses', 'messages'],
+  ACCOUNTANT: ['dashboard', 'revenues', 'expenses', 'messages'],
+  SECRETARY: ['sessions', 'shop_products', 'shop_orders', 'messages'],
+  TEACHER: ['dashboard', 'sessions', 'students', 'messages'],
+  PARENT: ['dashboard', 'children', 'payments', 'messages'],
+  STUDENT: ['dashboard', 'payments', 'courses', 'messages'],
 };
 
 const SHORT_LABELS: Record<string, string> = {
@@ -35,6 +35,7 @@ const SHORT_LABELS: Record<string, string> = {
   planning: 'Planning',
   children: 'Enfants',
   evaluations: 'Évaluations',
+  messages: 'Messages',
 };
 
 export default function MobileBottomNav({ navGroups, activeId, onSelect, onMore, role, unreadCount = 0 }: Props) {
@@ -50,8 +51,22 @@ export default function MobileBottomNav({ navGroups, activeId, onSelect, onMore,
     if (tabs.length >= 4) break;
     if (!tabs.includes(item)) tabs.push(item);
   }
+  const messagesTab: DashboardNavItem =
+    allItems.find((item) => item.id === 'messages') || {
+      id: 'messages',
+      label: 'Messages',
+      icon: <MessageSquare />,
+    };
+  if (!tabs.some((item) => item.id === 'messages')) {
+    if (tabs.length >= 4) tabs[3] = messagesTab;
+    else tabs.push(messagesTab);
+  }
+
   const activeItem = allItems.find((item) => item.id === activeId);
-  if (activeItem && tabs.length === 4 && !tabs.includes(activeItem)) tabs[3] = activeItem;
+  if (activeItem && !tabs.some((item) => item.id === activeId)) {
+    const replaceIndex = tabs.findIndex((item) => item.id !== 'messages' && item.id !== tabs[0]?.id);
+    if (replaceIndex >= 0) tabs[replaceIndex] = activeItem;
+  }
 
   return (
     <nav

@@ -16,6 +16,8 @@ import {
   TrendingUp,
   Tag,
   ArrowRight,
+  Moon,
+  Sun,
 } from "lucide-react";
 import { openCartDrawer } from "./CartDrawer";
 import { readCart, getCartCount } from "../utils/cart";
@@ -59,7 +61,7 @@ const POPULAR_SEARCHES = [
 export default function Navbar() {
   const location = useLocation();
   const navigate = useNavigate();
-  const { siteLogo } = usePreferences();
+  const { siteLogo, resolvedTheme, toggleTheme } = usePreferences();
 
   const [menuOpen, setMenuOpen] = useState(false);
   const [catOpen, setCatOpen] = useState(false);
@@ -545,6 +547,15 @@ export default function Navbar() {
         </div>
 
         <div className="hidden lg:flex items-center gap-2 shrink-0">
+          <button
+            onClick={toggleTheme}
+            className="h-9 w-9 flex items-center justify-center rounded-lg text-white/80 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+            aria-label={resolvedTheme === "dark" ? "Activer le mode clair" : "Activer le mode sombre"}
+            title={resolvedTheme === "dark" ? "Mode clair" : "Mode sombre"}
+          >
+            {resolvedTheme === "dark" ? <Sun size={19} /> : <Moon size={19} />}
+          </button>
+
           {/* Phone – only on xl */}
           <a
             href="tel:0747439443"
@@ -603,6 +614,13 @@ export default function Navbar() {
 
         {/* Mobile icons */}
         <div className="flex items-center gap-0.5 lg:hidden">
+          <button
+            onClick={toggleTheme}
+            className="h-9 w-9 flex items-center justify-center rounded-lg text-white/80 hover:bg-white/10 transition-colors cursor-pointer"
+            aria-label={resolvedTheme === "dark" ? "Activer le mode clair" : "Activer le mode sombre"}
+          >
+            {resolvedTheme === "dark" ? <Sun size={19} /> : <Moon size={19} />}
+          </button>
           <button
             onClick={() => setSearchOpen(!searchOpen)}
             className="p-2 rounded-lg text-white/80 hover:bg-white/10 transition-colors"
