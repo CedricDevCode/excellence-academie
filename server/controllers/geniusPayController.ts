@@ -2,10 +2,29 @@ import { Request, Response } from 'express';
 import crypto from 'crypto';
 import prisma from '../utils/prisma';
 import { calcRegistrationTotal, monthlyAmountForCourse, METHOD_TO_GP } from '../constants';
-import { GENIUSPAY_API_BASE, GENIUSPAY_ENVIRONMENT, GENIUSPAY_WEBHOOK_SECRET, geniusPayHeaders, handleGeniusPayResponse } from '../utils/geniuspay';
-import { generateMatricule, generateReceiptNumber } from '../utils/generators';
+import { GENIUSPAY_API_BASE, GENIUSPAY_ALLOW_UNSIGNED_WEBHOOKS, GENIUSPAY_WEBHOOK_SECRET, geniusPayHeaders, handleGeniusPayResponse } from '../utils/geniuspay';
+import { generateMatricule, generateUniqueReceiptNumber } from '../utils/generators';
+import { withPaymentLock } from '../utils/paymentLock';
 import { computeNextDueDate } from '../utils/dueDate';
 import { sendDirectEmail } from './notificationController';
+
+function amountMismatchError(): Error & { status: number } {
+  const error: Error & { status: number } = new Error('Montant du webhook incohérent avec le paiement attendu');
+  error.status = 409;
+  return error;
+}
+
+async function assertExpectedAmount(tx: any, reference: string, providerAmount: any) {
+  if (!reference) return;
+  const pending = await tx.payment.findFirst({ where: { geniusPayReference: reference } });
+  if (
+    pending &&
+    Number(pending.amount) > 0 &&
+    Math.abs(Number(providerAmount || 0) - Number(pending.amount)) > 0.01
+  ) {
+    throw amountMismatchError();
+  }
+}
 
 // ─── Initialisation de paiement ───────────────────────────────────────────────
 
@@ -83,6 +102,8 @@ export const initPayment = async (req: Request, res: Response) => {
         userId,
         courseId,
         status: 'PENDING',
+        type: 'REGISTRATION',
+        receiptNumber: await generateUniqueReceiptNumber(),
         geniusPayReference: gpData.reference,
       },
     });
@@ -130,14 +151,20 @@ export const checkPaymentStatus = async (req: Request, res: Response) => {
     }
 
     if (gpData.status === 'completed' || gpData.status === 'success') {
+      const stored = await prisma.payment.findMany({ where: { geniusPayReference: reference } });
+      if (stored.some((p) => Number(p.amount) > 0 && Math.abs(Number(gpData.amount || 0) - Number(p.amount)) > 0.01)) {
+        return res.status(409).json({ error: 'Montant du paiement incohérent avec la transaction' });
+      }
       await prisma.payment.updateMany({
-        where: { geniusPayReference: reference },
+        where: { geniusPayReference: reference, status: 'PENDING' },
         data: { status: 'SUCCESS' },
       });
-      await prisma.subscription.updateMany({
-        where: { userId: gpData.metadata?.user_id, courseId: gpData.metadata?.course_id },
-        data: { status: 'ACTIVE' },
-      });
+      if (gpData.metadata?.user_id && gpData.metadata?.course_id) {
+        await prisma.subscription.updateMany({
+          where: { userId: gpData.metadata.user_id, courseId: gpData.metadata.course_id, status: 'PENDING' },
+          data: { status: 'ACTIVE' },
+        });
+      }
       if (gpData.metadata?.user_id) {
         await prisma.user.update({
           where: { id: gpData.metadata.user_id },
@@ -146,13 +173,15 @@ export const checkPaymentStatus = async (req: Request, res: Response) => {
       }
     } else if (['failed', 'cancelled', 'expired'].includes(gpData.status)) {
       await prisma.payment.updateMany({
-        where: { geniusPayReference: reference },
+        where: { geniusPayReference: reference, status: 'PENDING' },
         data: { status: 'FAILED' },
       });
-      await prisma.subscription.updateMany({
-        where: { userId: gpData.metadata?.user_id, courseId: gpData.metadata?.course_id },
-        data: { status: 'CANCELLED' },
-      });
+      if (gpData.metadata?.user_id && gpData.metadata?.course_id) {
+        await prisma.subscription.updateMany({
+          where: { userId: gpData.metadata.user_id, courseId: gpData.metadata.course_id, status: 'PENDING' },
+          data: { status: 'CANCELLED' },
+        });
+      }
     }
 
     res.json({
@@ -176,23 +205,20 @@ export const checkPaymentStatus = async (req: Request, res: Response) => {
 
 export const handleWebhook = async (req: Request, res: Response) => {
   try {
-    const signature = req.headers['x-webhook-signature'] as string;
-    const timestamp = req.headers['x-webhook-timestamp'] as string;
-    const event = req.headers['x-webhook-event'] as string;
+    const signature = req.headers['x-webhook-signature'] as string | undefined;
+    const timestamp = req.headers['x-webhook-timestamp'] as string | undefined;
+    const eventHeader = req.headers['x-webhook-event'] as string | undefined;
 
     const rawBody = (req as any).rawBody;
 
-    // ── Vérification de la signature HMAC ────────────────────────────────────
+    // ── Vérification de la signature HMAC (fail-closed) ───────────────────────
     if (!GENIUSPAY_WEBHOOK_SECRET) {
-      if (GENIUSPAY_ENVIRONMENT !== 'sandbox') {
-        // En production, un webhook secret est OBLIGATOIRE
-        console.error('[Webhook] GENIUSPAY_WEBHOOK_SECRET non configuré. Webhook rejeté en production.');
+      if (!GENIUSPAY_ALLOW_UNSIGNED_WEBHOOKS) {
+        console.error('[Webhook] GENIUSPAY_WEBHOOK_SECRET non configuré. Webhook rejeté.');
         return res.status(401).json({ error: 'Configuration webhook manquante' });
       }
-      // En sandbox uniquement, on accepte sans signature (pour les tests)
       console.warn('[Webhook] Mode sandbox : vérification de signature désactivée');
     } else {
-      // Vérification stricte : signature ET rawBody obligatoires
       if (!signature || !timestamp || !rawBody) {
         console.warn('[Webhook] Signature, timestamp ou corps brut manquant. Rejeté.');
         return res.status(401).json({ error: 'Données de signature manquantes' });
@@ -204,28 +230,39 @@ export const handleWebhook = async (req: Request, res: Response) => {
         .update(data)
         .digest('hex');
 
-      // Comparaison en temps constant pour éviter les timing attacks
-      if (
-        expectedSignature.length !== signature.length ||
-        !crypto.timingSafeEqual(Buffer.from(expectedSignature, 'hex'), Buffer.from(signature, 'hex'))
-      ) {
+      const signatureIsValid =
+        /^[0-9a-f]{64}$/i.test(signature) &&
+        expectedSignature.length === signature.length &&
+        crypto.timingSafeEqual(Buffer.from(expectedSignature, 'hex'), Buffer.from(signature, 'hex'));
+      if (!signatureIsValid) {
         console.warn('[Webhook] Signature invalide. Rejeté.');
         return res.status(401).json({ error: 'Signature invalide' });
       }
 
-      // Vérification de la fraîcheur du timestamp (±5 minutes)
       const now = Math.floor(Date.now() / 1000);
       const ts = parseInt(timestamp, 10);
-      if (!ts || Math.abs(now - ts) > 300) {
+      if (!Number.isFinite(ts) || Math.abs(now - ts) > 300) {
         console.warn('[Webhook] Timestamp trop ancien ou invalide. Rejeté.');
         return res.status(400).json({ error: 'Timestamp expiré' });
       }
     }
 
     const payload = req.body;
+    const bodyEvent = typeof payload?.event === 'string' ? payload.event : undefined;
+    if (eventHeader && bodyEvent && eventHeader !== bodyEvent) {
+      return res.status(400).json({ error: 'Événement incohérent avec le corps signé' });
+    }
+    const bodyStatus = String(payload?.data?.status || payload?.status || '').toLowerCase();
+    const event =
+      bodyEvent ||
+      (['success', 'completed', 'paid'].includes(bodyStatus)
+        ? 'payment.success'
+        : ['failed', 'cancelled', 'expired'].includes(bodyStatus)
+          ? 'payment.failed'
+          : eventHeader);
 
     // ── Traitement du succès de paiement ─────────────────────────────────────
-    if (event === 'payment.success' || payload.event === 'payment.success') {
+    if (event === 'payment.success') {
       const data = payload.data || payload;
       const reference = data.reference;
       const metadata = data.metadata || {};
@@ -234,24 +271,29 @@ export const handleWebhook = async (req: Request, res: Response) => {
       if (metadata.action === 'shop_order') {
         const orderId = metadata.order_id;
         if (orderId) {
-          const order = await prisma.shopOrder.update({
-            where: { id: orderId },
+          const updated = await prisma.shopOrder.updateMany({
+            where: { id: String(orderId), status: { not: 'PAID' } },
             data: { status: 'PAID' },
           });
-          try {
-            await sendDirectEmail(
-              order.customerEmail,
-              `Confirmation de paiement - Excellence Académie`,
-              `<p>Bonjour ${order.customerName},</p>
-               <p>Nous avons bien reçu le paiement de ${order.totalAmount} FCFA pour votre commande (Ref: ${order.id}).</p>
-               <p>Nous la traiterons dans les plus brefs délais.</p>
-               <p>Merci de votre confiance !</p>
-               <p>L'équipe Excellence Académie</p>`
-            );
-          } catch (err) {
-            console.error('[Webhook] Erreur envoi email commande boutique:', err);
+          if (updated.count > 0) {
+            const order = await prisma.shopOrder.findUnique({ where: { id: String(orderId) } });
+            if (order) {
+              try {
+                await sendDirectEmail(
+                  order.customerEmail,
+                  `Confirmation de paiement - Excellence Académie`,
+                  `<p>Bonjour ${order.customerName},</p>
+                   <p>Nous avons bien reçu le paiement de ${order.totalAmount} FCFA pour votre commande (Ref: ${order.id}).</p>
+                   <p>Nous la traiterons dans les plus brefs délais.</p>
+                   <p>Merci de votre confiance !</p>
+                   <p>L'équipe Excellence Académie</p>`
+                );
+              } catch (err) {
+                console.error('[Webhook] Erreur envoi email commande boutique:', err);
+              }
+            }
+            console.log(`[Webhook] Commande boutique payée : ${orderId}`);
           }
-          console.log(`[Webhook] Commande boutique payée : ${orderId}`);
         }
 
       // ── Ajout formation supplémentaire (étudiant existant) ───────────────────
@@ -260,53 +302,62 @@ export const handleWebhook = async (req: Request, res: Response) => {
         const courseIdList = String(metadata.course_ids).split(',').filter(Boolean);
         const supplement = Number(metadata.monthly_amount) || 0;
 
-        const existingPayment = await prisma.payment.findFirst({
-          where: { geniusPayReference: reference },
-        });
-        if (!existingPayment) {
-          const payment = await prisma.payment.create({
-            data: { amount: data.amount || 0, userId, status: 'SUCCESS', geniusPayReference: reference },
+        await withPaymentLock(String(reference || 'unknown'), async (tx) => {
+          await assertExpectedAmount(tx, reference, data.amount);
+          const existingPayment = await tx.payment.findFirst({
+            where: { geniusPayReference: reference },
           });
-          const receiptNumber = generateReceiptNumber();
-          await prisma.payment.update({ where: { id: payment.id }, data: { receiptNumber } });
-        }
-
-        const user = await prisma.user.findUnique({ where: { id: userId } });
-        let createdAny = false;
-        for (const cId of courseIdList) {
-          const existingSub = await prisma.subscription.findFirst({
-            where: { userId, courseId: cId },
-          });
-          if (!existingSub) {
-            const np = computeNextDueDate(new Date(), 1);
-            await prisma.subscription.create({
+          const isFirstTime = !existingPayment;
+          if (isFirstTime) {
+            await tx.payment.create({
               data: {
+                amount: Number(data.amount) || 0,
                 userId,
-                courseId: cId,
-                amount: 0,
-                status: 'ACTIVE',
-                nextPayment: np,
-                formule: user?.pays && user.pays.toLowerCase() !== "côte d'ivoire" ? 'en_ligne' : 'presentiel',
-                coursParticuliers: false,
+                status: 'SUCCESS',
+                type: 'ADDITIONAL_COURSE',
+                receiptNumber: await generateUniqueReceiptNumber(),
+                geniusPayReference: reference,
               },
             });
-            createdAny = true;
           }
-        }
 
-        // La mensualité totale est portée par l'abonnement principal.
-        if (createdAny && supplement > 0) {
-          const primary = await prisma.subscription.findFirst({
-            where: { userId, status: 'ACTIVE' },
-            orderBy: { amount: 'desc' },
-          });
-          if (primary) {
-            await prisma.subscription.update({
-              where: { id: primary.id },
-              data: { amount: { increment: supplement } },
+          const user = await tx.user.findUnique({ where: { id: userId } });
+          let createdAny = false;
+          for (const cId of courseIdList) {
+            const existingSub = await tx.subscription.findFirst({
+              where: { userId, courseId: cId },
             });
+            if (!existingSub) {
+              const np = computeNextDueDate(new Date(), 1);
+              await tx.subscription.create({
+                data: {
+                  userId,
+                  courseId: cId,
+                  amount: 0,
+                  status: 'ACTIVE',
+                  nextPayment: np,
+                  formule: user?.pays && user.pays.toLowerCase() !== "côte d'ivoire" ? 'en_ligne' : 'presentiel',
+                  coursParticuliers: false,
+                },
+              });
+              createdAny = true;
+            }
           }
-        }
+
+          // La mensualité totale est portée par l'abonnement principal.
+          if (isFirstTime && createdAny && supplement > 0) {
+            const primary = await tx.subscription.findFirst({
+              where: { userId, status: 'ACTIVE' },
+              orderBy: { amount: 'desc' },
+            });
+            if (primary) {
+              await tx.subscription.update({
+                where: { id: primary.id },
+                data: { amount: { increment: supplement } },
+              });
+            }
+          }
+        });
         console.log(`[Webhook] Formation(s) supplémentaire(s) ajoutée(s) pour userId: ${userId}`);
 
       // Inscription via token sécurisé PendingRegistration
@@ -316,61 +367,69 @@ export const handleWebhook = async (req: Request, res: Response) => {
         });
 
         if (pending && new Date() <= pending.expiresAt) {
-          let user = await prisma.user.findUnique({ where: { email: pending.email } });
+          await withPaymentLock(String(reference || 'unknown'), async (tx) => {
+            await assertExpectedAmount(tx, reference, data.amount);
+            let user = await tx.user.findUnique({ where: { email: pending.email } });
 
-          if (!user) {
-            user = await prisma.user.create({
-              data: {
-                email: pending.email,
-                password: pending.passwordHash,
-                name: pending.name || pending.email,
-                telephone: pending.telephone || '',
-                pays: pending.pays || '',
-                ville: pending.ville || '',
-                role: 'STUDENT',
-                isActive: true,
-              },
-            });
-            const matricule = await generateMatricule();
-            await prisma.user.update({ where: { id: user.id }, data: { matricule } });
-          }
-
-          const courseIdList: string[] = Array.isArray(pending.courseIds) ? pending.courseIds : [];
-          const monthlyAmt = pending.monthlyAmount ?? 0;
-
-          const existingPayment = await prisma.payment.findFirst({
-            where: { geniusPayReference: reference },
-          });
-          if (!existingPayment) {
-            const payment = await prisma.payment.create({
-              data: { amount: data.amount || 0, userId: user.id, status: 'SUCCESS', geniusPayReference: reference },
-            });
-            const receiptNumber = generateReceiptNumber();
-            await prisma.payment.update({ where: { id: payment.id }, data: { receiptNumber } });
-          }
-
-          for (const [courseIndex, cId] of courseIdList.entries()) {
-            const existingSub = await prisma.subscription.findFirst({
-              where: { userId: user.id, courseId: cId },
-            });
-            if (!existingSub) {
-              const np = computeNextDueDate(new Date(), 1);
-              await prisma.subscription.create({
+            if (!user) {
+              user = await tx.user.create({
                 data: {
+                  email: pending.email,
+                  password: pending.passwordHash,
+                  name: pending.name || pending.email,
+                  telephone: pending.telephone || '',
+                  pays: pending.pays || '',
+                  ville: pending.ville || '',
+                  role: 'STUDENT',
+                  isActive: true,
+                },
+              });
+              const matricule = await generateMatricule();
+              await tx.user.update({ where: { id: user.id }, data: { matricule } });
+            }
+
+            const courseIdList: string[] = Array.isArray(pending.courseIds) ? pending.courseIds : [];
+            const monthlyAmt = pending.monthlyAmount ?? 0;
+
+            const existingPayment = await tx.payment.findFirst({
+              where: { geniusPayReference: reference },
+            });
+            if (!existingPayment) {
+              await tx.payment.create({
+                data: {
+                  amount: Number(data.amount) || 0,
                   userId: user.id,
-                  courseId: cId,
-                  amount: monthlyAmountForCourse(monthlyAmt, courseIndex),
-                  status: 'ACTIVE',
-                  nextPayment: np,
-                  formule: pending.mode || 'presentiel',
-                  coursParticuliers: pending.coursParticuliers,
+                  status: 'SUCCESS',
+                  type: 'REGISTRATION',
+                  receiptNumber: await generateUniqueReceiptNumber(),
+                  geniusPayReference: reference,
                 },
               });
             }
-          }
 
-          // Nettoyer les données sensibles
-          await prisma.pendingRegistration.delete({ where: { id: pending.id } }).catch(() => {});
+            for (const [courseIndex, cId] of courseIdList.entries()) {
+              const existingSub = await tx.subscription.findFirst({
+                where: { userId: user.id, courseId: cId },
+              });
+              if (!existingSub) {
+                const np = computeNextDueDate(new Date(), 1);
+                await tx.subscription.create({
+                  data: {
+                    userId: user.id,
+                    courseId: cId,
+                    amount: monthlyAmountForCourse(monthlyAmt, courseIndex),
+                    status: 'ACTIVE',
+                    nextPayment: np,
+                    formule: pending.mode || 'presentiel',
+                    coursParticuliers: pending.coursParticuliers,
+                  },
+                });
+              }
+            }
+
+            // Nettoyer les données sensibles
+            await tx.pendingRegistration.delete({ where: { id: pending.id } }).catch(() => {});
+          });
           console.log(`[Webhook] Utilisateur créé depuis paiement (token sécurisé)`);
         } else {
           console.warn('[Webhook] pending_token expiré ou introuvable:', metadata.pending_token);
@@ -379,36 +438,38 @@ export const handleWebhook = async (req: Request, res: Response) => {
       // Paiement mensuel
       } else if (metadata.type === 'mensualite' && metadata.subscription_id) {
         const nbMonths = parseInt(metadata.months) || 1;
-        const existingPayment = await prisma.payment.findFirst({
-          where: { geniusPayReference: reference },
-        });
-        if (!existingPayment) {
-          const payment = await prisma.payment.create({
+        await withPaymentLock(String(reference || 'unknown'), async (tx) => {
+          await assertExpectedAmount(tx, reference, data.amount);
+          const existingPayment = await tx.payment.findFirst({
+            where: { geniusPayReference: reference },
+          });
+          if (existingPayment) return;
+          await tx.payment.create({
             data: {
-              amount: data.amount || 0,
+              amount: Number(data.amount) || 0,
               userId: metadata.user_id,
               courseId: metadata.course_id,
               status: 'SUCCESS',
+              type: 'MONTHLY',
+              receiptNumber: await generateUniqueReceiptNumber(),
               geniusPayReference: reference,
             },
           });
-          const receiptNumber = generateReceiptNumber();
-          await prisma.payment.update({ where: { id: payment.id }, data: { receiptNumber } });
-        }
-        const sub = await prisma.subscription.findUnique({ where: { id: metadata.subscription_id } });
-        if (sub) {
-          const nextPayment = computeNextDueDate(new Date(), nbMonths);
-          await prisma.subscription.update({
-            where: { id: metadata.subscription_id },
-            data: { nextPayment, status: 'ACTIVE' },
-          });
-        }
+          const sub = await tx.subscription.findUnique({ where: { id: metadata.subscription_id } });
+          if (sub) {
+            const nextPayment = computeNextDueDate(new Date(), nbMonths);
+            await tx.subscription.update({
+              where: { id: metadata.subscription_id },
+              data: { nextPayment, status: 'ACTIVE' },
+            });
+          }
+        });
 
       // Flow legacy (utilisateur existant)
       } else {
         if (reference) {
           await prisma.payment.updateMany({
-            where: { geniusPayReference: reference },
+            where: { geniusPayReference: reference, status: 'PENDING' },
             data: { status: 'SUCCESS' },
           });
         }
@@ -426,14 +487,14 @@ export const handleWebhook = async (req: Request, res: Response) => {
       console.log(`[Webhook] Paiement réussi - référence: ${reference}`);
 
     // ── Paiement échoué ───────────────────────────────────────────────────────
-    } else if (event === 'payment.failed' || payload.event === 'payment.failed') {
+    } else if (event === 'payment.failed') {
       const data = payload.data || payload;
       const reference = data.reference;
       const metadata = data.metadata || {};
 
       if (reference) {
         await prisma.payment.updateMany({
-          where: { geniusPayReference: reference },
+          where: { geniusPayReference: reference, status: 'PENDING' },
           data: { status: 'FAILED' },
         });
       }
@@ -449,9 +510,12 @@ export const handleWebhook = async (req: Request, res: Response) => {
     }
 
     res.status(200).json({ received: true });
-  } catch (error) {
+  } catch (error: any) {
+    if (error?.status === 409) {
+      return res.status(409).json({ error: error.message });
+    }
     console.error('[Webhook] Erreur de traitement:', error);
     // Toujours répondre 200 pour éviter les rejeux automatiques GeniusPay
-    res.status(200).json({ received: true });
+    return res.status(200).json({ received: true });
   }
 };

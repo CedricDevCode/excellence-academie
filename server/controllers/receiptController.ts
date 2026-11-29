@@ -1,15 +1,26 @@
 import { Request, Response } from 'express';
 import prisma from '../utils/prisma';
+import { normalizeOrUnknown } from '../utils/paymentType';
 
 export const getReceipts = async (req: Request, res: Response) => {
   try {
     const receipts = await prisma.receipt.findMany({
       include: {
-        payment: { include: { user: { select: { id: true, name: true, email: true } } } }
+        payment: {
+          include: {
+            user: { select: { id: true, name: true, email: true, matricule: true } },
+            course: { select: { id: true, title: true } },
+          },
+        },
       },
       orderBy: { createdAt: 'desc' }
     });
-    res.json(receipts);
+    res.json(
+      receipts.map((receipt) => ({
+        ...receipt,
+        paymentType: normalizeOrUnknown(receipt.payment?.type),
+      })),
+    );
   } catch (error) {
     res.status(500).json({ error: 'Failed to fetch receipts' });
   }
@@ -43,8 +54,10 @@ export const generateReceipt = async (req: Request, res: Response) => {
     const content = `
       <h1>Reçu de Paiement</h1>
       <p><strong>Académie:</strong> Excellence Académie</p>
+      <p><strong>Numéro:</strong> ${escapeHtml(payment.receiptNumber || '')}</p>
       <p><strong>Date:</strong> ${new Date(payment.createdAt).toLocaleDateString()}</p>
-      <p><strong>Étudiant:</strong> ${userName}</p>
+      <p><strong>Étudiant:</strong> ${userName}${payment.user?.matricule ? ` (${escapeHtml(payment.user.matricule)})` : ''}</p>
+      <p><strong>Type de paiement:</strong> ${normalizeOrUnknown(payment.type)}</p>
       <p><strong>Montant:</strong> ${payment.amount} FCFA</p>
       <p><strong>Statut:</strong> ${escapeHtml(payment.status)}</p>
       ${payment.course ? `<p><strong>Cours:</strong> ${courseTitle}</p>` : ''}

@@ -768,3 +768,12 @@
 [data-dashboard] button[title^="Modifier"]:hover { color: var(--primary) !important; background-color: var(--accent) !important; }
 [data-dashboard] button[title^="Supprimer"]:hover { color: var(--destructive) !important; background-color: var(--accent) !important; }
 [data-dashboard] button[title^="Voir"]:hover { color: var(--chart-3) !important; background-color: var(--accent) !important; }
+
+@media (max-width: 1023.98px) {
+  [data-dashboard] #main-content {
+    padding-bottom: calc(5.25rem + env(safe-area-inset-bottom)) !important;
+  }
+  body:has([data-dashboard-bottom-nav]) [data-bottom-overlay] {
+    bottom: calc(4.75rem + env(safe-area-inset-bottom)) !important;
+  }
+}

@@ -45,6 +45,13 @@ function formatPrice(n: number) {
   return Number(n).toLocaleString("fr-FR");
 }
 
+function paymentTypeLabel(payment: any) {
+  const type = String(payment?.type || payment?.paymentType || '').trim().toUpperCase();
+  if (type === 'REGISTRATION' || type === 'INSCRIPTION') return "Inscription";
+  if (type === 'MONTHLY' || type === 'MENSUALITE' || type === 'MENSUALITÉ') return "Mensualité";
+  return "Paiement";
+}
+
 function ErrorBanner({ message, onRetry }: { message: string; onRetry?: () => void }) {
   return (
     <div className="bg-red-50 border border-red-200 rounded p-5 flex items-center gap-3">
@@ -251,7 +258,7 @@ export default function AccountantDashboard() {
       ...filteredPayments.map((t: any) => [
         new Date(t.createdAt).toLocaleDateString("fr-FR"),
         t.user?.name || "Inconnu",
-        "Mensualitï¿½",
+        paymentTypeLabel(t),
         `${formatPrice(t.amount)} FCFA`,
         t.geniusPayReference ? "GeniusPay" : "ï¿½",
         t.status,
@@ -537,7 +544,7 @@ export default function AccountantDashboard() {
                       <table className="w-full">
                         <thead className="bg-gray-50">
                           <tr>
-                            {["Date", "ï¿½tudiant", "Montant", "Statut"].map(h => (
+                            {["Date", "ï¿½tudiant", "Type de paiement", "Montant", "Statut"].map(h => (
                               <th key={h} className="text-left py-3 px-4 text-gray-500 text-xs font-semibold">{h}</th>
                             ))}
                           </tr>
@@ -547,6 +554,11 @@ export default function AccountantDashboard() {
                             <tr key={r.id} className="hover:bg-gray-50 transition-colors">
                               <td className="py-3 px-4 text-xs text-gray-500">{new Date(r.createdAt).toLocaleDateString("fr-FR")}</td>
                               <td className="py-3 px-4 font-semibold text-gray-900 text-sm">{r.payment?.user?.name || "Inconnu"}</td>
+                              <td className="py-3 px-4">
+                                <span className="bg-[#fff0c2] text-[#7a4b00] px-2 py-1 rounded-full text-xs font-semibold">
+                                  {paymentTypeLabel(r.payment)}
+                                </span>
+                              </td>
                               <td className="py-3 px-4 font-black text-green-600 text-sm">{formatPrice(r.payment?.amount || 0)} FCFA</td>
                               <td className="py-3 px-4">
                                 <span className="bg-green-100 text-green-700 px-2 py-1 rounded-full text-xs font-semibold">Gï¿½nï¿½rï¿½</span>

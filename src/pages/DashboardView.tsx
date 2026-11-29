@@ -43,6 +43,14 @@ function formatMoney(value: number) {
   return new Intl.NumberFormat('fr-FR', { notation: 'compact', maximumFractionDigits: 1 }).format(Number(value || 0));
 }
 
+function paymentTypeLabel(payment: any) {
+  if (payment?.paymentTypeLabel) return payment.paymentTypeLabel;
+  const type = String(payment?.type || '').trim().toUpperCase();
+  if (type === 'REGISTRATION' || type === 'INSCRIPTION') return 'Inscription';
+  if (type === 'MONTHLY' || type === 'MENSUALITE' || type === 'MENSUALITÉ') return 'Mensualité';
+  return 'Paiement';
+}
+
 function DashboardView({ apiStats, onViewAll }: { apiStats: any; onViewAll?: () => void }) {
   const [metric, setMetric] = useState<Metric>('revenue');
   const totalStudents = Number(apiStats?.totalStudents || 0);
@@ -271,6 +279,7 @@ function DashboardView({ apiStats, onViewAll }: { apiStats: any; onViewAll?: () 
                   <th className="px-6 py-3 font-medium">Client</th>
                   <th className="px-4 py-3 font-medium">Matricule</th>
                   <th className="px-4 py-3 font-medium">Formation</th>
+                  <th className="px-4 py-3 font-medium">Type de paiement</th>
                   <th className="px-4 py-3 font-medium">Statut</th>
                   <th className="px-6 py-3 text-right font-medium">Montant</th>
                 </tr>
@@ -298,11 +307,23 @@ function DashboardView({ apiStats, onViewAll }: { apiStats: any; onViewAll?: () 
                         </div>
                       </td>
                       <td className="px-4 py-3 font-mono text-xs text-muted-foreground">{payment.user?.matricule || '—'}</td>
-                      <td className="px-4 py-3 text-foreground">{payment.course?.title || payment.type || '—'}</td>
+                      <td className="px-4 py-3 text-foreground">{payment.course?.title || '—'}</td>
+                      <td className="px-4 py-3">
+                        <span className="inline-flex whitespace-nowrap rounded-full bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary">
+                          {paymentTypeLabel(payment)}
+                        </span>
+                      </td>
                       <td className="px-4 py-3">
                         <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${badge}`}>{status}</span>
                       </td>
-                      <td className="px-6 py-3 text-right font-bold text-foreground num">{Number(payment.amount || 0).toLocaleString('fr-FR')} F</td>
+                      <td className="px-6 py-3 text-right">
+                        <span className="block font-bold text-foreground num">{Number(payment.amount || 0).toLocaleString('fr-FR')} F</span>
+                        {Array.isArray(payment.lines) && payment.lines.length > 1 && (
+                          <span className="block text-[11px] text-muted-foreground num">
+                            {payment.lines.map((line: any) => `${Number(line.amount || 0).toLocaleString('fr-FR')} F`).join(' + ')}
+                          </span>
+                        )}
+                      </td>
                     </tr>
                   );
                 })}

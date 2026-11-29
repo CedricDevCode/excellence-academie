@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import prisma from '../utils/prisma';
+import { buildPaymentTypeLabel, normalizeOrUnknown } from '../utils/paymentType';
 
 const MONTHS = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre'];
 
@@ -122,15 +123,56 @@ export const getDashboardStats = async (req: Request, res: Response) => {
       Revenus: data.revenue,
     }));
 
-    // Recent payments (still limited to 5 — tiny)
-    const recentPayments = await prisma.payment.findMany({
-      take: 5,
+    // Group payments by student before limiting: inscription + mensualité are two rows in DB.
+    const latestPayments = await prisma.payment.findMany({
+      take: 50,
       orderBy: { createdAt: 'desc' },
       include: {
         user: { select: { name: true, email: true, matricule: true } },
         course: { select: { title: true } },
       },
     });
+
+    const groupedPayments = new Map<string, any>();
+    for (const payment of latestPayments) {
+      const key = payment.userId || payment.user?.email || payment.id;
+      const type = normalizeOrUnknown(payment.type);
+      const amount = Number(payment.amount || 0);
+      const group = groupedPayments.get(key) || {
+        id: payment.id,
+        userId: payment.userId,
+        user: payment.user,
+        course: payment.course,
+        status: payment.status,
+        amount: 0,
+        createdAt: payment.createdAt,
+        types: [] as string[],
+        lines: [] as Array<{ type: string; amount: number }>,
+      };
+      if (payment.course?.title && !group.course?.title) group.course = payment.course;
+      if (payment.status === 'SUCCESS') group.status = 'SUCCESS';
+      else if (group.status !== 'SUCCESS' && payment.status === 'PENDING') group.status = 'PENDING';
+      group.amount += amount;
+      group.lines.push({ type, amount });
+      if (!group.types.includes(type)) group.types.push(type);
+      groupedPayments.set(key, group);
+    }
+
+    const recentPayments = Array.from(groupedPayments.values())
+      .map((group) => ({
+        id: group.id,
+        userId: group.userId,
+        user: group.user,
+        course: group.course,
+        status: group.status,
+        amount: group.amount,
+        createdAt: group.createdAt,
+        types: group.types,
+        lines: group.lines,
+        paymentTypeLabel: buildPaymentTypeLabel(group.types),
+      }))
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+      .slice(0, 5);
 
     res.json({
       totalStudents,

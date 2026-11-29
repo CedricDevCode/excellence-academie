@@ -146,6 +146,7 @@ export function CookieProvider({ children }: { children: React.ReactNode }) {
 function CookieBanner({ onSave, onSettings }: { onSave: (p: CookiePreferences) => void; onSettings: () => void }) {
   return (
     <div
+      data-bottom-overlay
       className="fixed bottom-0 left-0 right-0 z-50 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 sm:px-6 sm:pb-6"
       role="dialog"
       aria-modal="false"

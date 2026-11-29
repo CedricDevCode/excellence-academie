@@ -48,7 +48,7 @@ export default function PwaInstallBanner() {
   if (!showBanner) return null;
 
   return (
-    <div className="fixed bottom-0 left-0 right-0 z-50 p-4 sm:p-6">
+    <div data-bottom-overlay className="fixed bottom-0 left-0 right-0 z-50 p-4 sm:p-6">
       <div className="max-w-lg mx-auto bg-white rounded shadow-2xl border border-gray-200 p-5 flex items-center gap-4">
         <div className="w-14 h-14 rounded bg-[#c97e00] flex items-center justify-center shrink-0">
           <Smartphone size={28} className="text-white" />

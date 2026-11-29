@@ -3,6 +3,8 @@ export const GENIUSPAY_API_KEY = process.env.GENIUSPAY_API_KEY || '';
 export const GENIUSPAY_SECRET_KEY = process.env.GENIUSPAY_SECRET_KEY || '';
 export const GENIUSPAY_ENVIRONMENT = process.env.GENIUSPAY_ENVIRONMENT || 'sandbox';
 export const GENIUSPAY_WEBHOOK_SECRET = process.env.GENIUSPAY_WEBHOOK_SECRET || '';
+export const GENIUSPAY_ALLOW_UNSIGNED_WEBHOOKS =
+  GENIUSPAY_ENVIRONMENT === 'sandbox' && process.env.GENIUSPAY_ALLOW_UNSIGNED_WEBHOOKS === 'true';
 
 export const geniusPayHeaders = () => ({
   'X-API-Key': GENIUSPAY_API_KEY,

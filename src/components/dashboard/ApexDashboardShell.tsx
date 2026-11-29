@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import { usePreferences } from '../../context/PreferencesContext';
 import CustomizePanel from './CustomizePanel';
+import MobileBottomNav from './MobileBottomNav';
 import OptimizedImage from '../ui/OptimizedImage';
 
 export type DashboardNavItem = {
@@ -87,6 +88,22 @@ const renderNavIcon = (icon: ReactNode, active: boolean) => {
   return <span className={`shrink-0 ${base} ${color}`}>{icon}</span>;
 };
 
+function useIsDesktop() {
+  const [isDesktop, setIsDesktop] = useState(() =>
+    typeof window === 'undefined' ? true : window.matchMedia('(min-width: 1024px)').matches,
+  );
+
+  useEffect(() => {
+    const query = window.matchMedia('(min-width: 1024px)');
+    const handler = (event: MediaQueryListEvent) => setIsDesktop(event.matches);
+    setIsDesktop(query.matches);
+    query.addEventListener('change', handler);
+    return () => query.removeEventListener('change', handler);
+  }, []);
+
+  return isDesktop;
+}
+
 export default function ApexDashboardShell({
   title,
   subtitle,
@@ -109,6 +126,7 @@ export default function ApexDashboardShell({
   children,
 }: Props) {
   const prefs = usePreferences();
+  const isDesktop = useIsDesktop();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [openGroups, setOpenGroups] = useState<string[]>(() => navGroups.map((group) => group.category));
   const [searchOpen, setSearchOpen] = useState(false);
@@ -130,6 +148,7 @@ export default function ApexDashboardShell({
     : narrow
     ? 68
     : 256;
+  const contentOffset = isDesktop ? sidebarWidth : 0;
   const searchResults = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
     if (!query) return allItems.slice(0, 8);
@@ -357,7 +376,7 @@ export default function ApexDashboardShell({
         </nav>
       </aside>
 
-      <div data-slot="app-content" className="flex min-w-0 flex-1 flex-col transition-[margin] duration-300" style={{ marginLeft: sidebarWidth ? `${sidebarWidth}px` : 0 }}>
+      <div data-slot="app-content" className="flex min-w-0 flex-1 flex-col transition-[margin] duration-300" style={{ marginLeft: contentOffset ? `${contentOffset}px` : 0 }}>
         <div data-slot="app-header" className="sticky top-0 z-30">
           <header className="flex h-16 items-center justify-between border-b border-border bg-background/80 px-4 backdrop-blur-xl sm:px-6">
             <div className="flex items-center gap-3">
@@ -575,13 +594,24 @@ export default function ApexDashboardShell({
           </nav>
         </div>
 
-        <main id="main-content" className="app-main min-w-0 flex-1 p-4 sm:p-6">
+        <main id="main-content" className="app-main min-w-0 flex-1 p-4 pb-28 sm:p-6 sm:pb-28 lg:pb-6">
           <div className="app-main-inner">
             {welcome}
             {children}
           </div>
         </main>
       </div>
+
+      {!mobileOpen && (
+        <MobileBottomNav
+          navGroups={navGroups}
+          activeId={activeId}
+          onSelect={select}
+          onMore={() => setMobileOpen(true)}
+          role={user?.role}
+          unreadCount={unreadCount}
+        />
+      )}
 
       <CustomizePanel />
     </div>

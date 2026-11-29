@@ -9,6 +9,18 @@ export function generateReceiptNumber(): string {
   return `REC-${y}${m}${d}-${rand}`;
 }
 
+export async function generateUniqueReceiptNumber(): Promise<string> {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const number = generateReceiptNumber();
+    const existing = await prisma.payment.findUnique({
+      where: { receiptNumber: number },
+      select: { id: true },
+    });
+    if (!existing) return number;
+  }
+  return `${generateReceiptNumber()}-${Math.random().toString(36).substring(2, 6).toUpperCase()}`;
+}
+
 export async function generateMatricule(): Promise<string> {
   const year = new Date().getFullYear().toString();
   const maxRetries = 5;
