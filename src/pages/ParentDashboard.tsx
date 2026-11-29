@@ -7,8 +7,8 @@ import {
 } from "lucide-react";
 import { getMe, logout as apiLogout, fetchPaymentsByUser, fetchSubscriptionsByUser, fetchNotifications, markNotificationRead, markAllNotificationsRead } from "../utils/api";
 import { useLiveNotifications } from "../hooks/useLiveNotifications";
-import { motion, AnimatePresence } from "framer-motion";
 import MessagesPanel from "../components/MessagesPanel";
+import ApexDashboardShell from "../components/dashboard/ApexDashboardShell";
 
 const NAV_ITEMS = [
   { icon: <Home size={18} />, label: "Tableau de bord", id: "dashboard" },
@@ -27,7 +27,6 @@ export default function ParentDashboard() {
   const [activeTab, setActiveTab] = useState("dashboard");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [notifications, setNotifications] = useState<any[]>([]);
   const [selectedChild, setSelectedChild] = useState<any>(null);
   const [childPayments, setChildPayments] = useState<any[]>([]);
@@ -130,93 +129,33 @@ export default function ParentDashboard() {
   const totalPaid = paidPayments.reduce((sum: number, p: any) => sum + Number(p.amount), 0);
 
   return (
-    <div className="min-h-screen bg-surface-50">
-      {/* Header */}
-      <header className="bg-white border-b border-surface-200 sticky top-0 z-40">
-        <div className="max-w-7xl mx-auto px-4 h-14 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <button onClick={() => setMobileNavOpen(!mobileNavOpen)} className="lg:hidden p-1.5 rounded-lg hover:bg-surface-100">
-              {mobileNavOpen ? <X size={20} /> : <Menu size={20} />}
-            </button>
-            <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-full bg-pink-100 flex items-center justify-center">
-                <Users size={16} className="text-pink-600" />
-              </div>
-              <span className="font-bold text-surface-900 text-sm hidden sm:block">Espace Parent</span>
-            </div>
-          </div>
-          <div className="flex items-center gap-3">
-            <button onClick={() => setActiveTab('notifs')} className="relative p-1.5 rounded-lg hover:bg-surface-100">
-              <Bell size={18} className="text-surface-600" />
-              {unreadCount > 0 && (
-                <span className="absolute -top-0.5 -right-0.5 w-4 h-4 bg-red-500 text-white text-[10px] font-bold rounded-full flex items-center justify-center">
-                  {unreadCount > 9 ? '9+' : unreadCount}
-                </span>
-              )}
-            </button>
-            <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-full bg-accent-100 flex items-center justify-center text-xs font-bold text-accent-700">
-                {user?.name?.split(' ').map((s: string) => s[0]).join('').slice(0, 2).toUpperCase()}
-              </div>
-              <span className="text-sm font-semibold text-surface-700 hidden sm:block">{user?.name}</span>
-            </div>
-            <button onClick={handleLogout} className="p-1.5 rounded-lg hover:bg-surface-100 text-surface-500 hover:text-red-500 transition-colors">
-              <LogOut size={18} />
-            </button>
-          </div>
+    <ApexDashboardShell
+      title="Espace Parent"
+      subtitle={`Suivi de vos enfants • ${new Date().toLocaleDateString("fr-FR", { month: "long", year: "numeric" })}`}
+      section="Espace Parent"
+      user={user}
+      navGroups={[{ category: "Suivi familial", items: NAV_ITEMS }]}
+      activeId={activeTab}
+      onSelect={setActiveTab}
+      notifications={notifications}
+      unreadCount={unreadCount}
+      onMarkAllRead={handleMarkAllRead}
+      onMarkRead={handleMarkRead}
+      onOpenNotifications={() => setActiveTab('notifs')}
+      onLogout={handleLogout}
+      primaryAction={{ label: "Messages", onClick: () => setActiveTab('messages'), icon: <MessageSquare size={14} /> }}
+      extraNav={(
+        <div className="space-y-0.5">
+          <button type="button" onClick={() => setActiveTab('messages')} aria-current={activeTab === 'messages' ? 'page' : undefined} className={`flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-all ${activeTab === 'messages' ? 'bg-sidebar-accent text-sidebar-primary' : 'text-sidebar-foreground/70 hover:bg-sidebar-accent/50 hover:text-sidebar-foreground'}`}>
+            <MessageSquare size={18} /> <span className="flex-1 text-start">Messages</span>
+          </button>
+          <a href="/bibliotheque" className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-sidebar-foreground/70 hover:bg-sidebar-accent/50 hover:text-sidebar-foreground">
+            <BookOpen size={18} /> <span className="flex-1 text-start">Bibliothèque</span>
+          </a>
         </div>
-      </header>
-
-      <div className="max-w-7xl mx-auto px-4 py-6">
-        {/* Mobile Nav */}
-        <AnimatePresence>
-          {mobileNavOpen && (
-            <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }}
-              className="lg:hidden mb-4 bg-white rounded-xl border border-surface-200 overflow-hidden">
-              <div className="p-2 space-y-1">
-                {NAV_ITEMS.map(item => (
-                  <button key={item.id} onClick={() => { setActiveTab(item.id); setMobileNavOpen(false); }}
-                    className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-lg text-sm font-semibold transition-colors ${
-                      activeTab === item.id ? 'bg-accent-50 text-accent-700' : 'text-surface-600 hover:bg-surface-50'
-                    }`}>
-                    {item.icon} {item.label}
-                  </button>
-                ))}
-                <button onClick={() => { setActiveTab('messages'); setMobileNavOpen(false); }} className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-lg text-sm font-semibold transition-colors ${activeTab === 'messages' ? 'bg-accent-50 text-accent-700' : 'text-surface-600 hover:bg-surface-50'}`} aria-current={activeTab === 'messages' ? "page" : undefined}>
-                  <MessageSquare size={18} /> Messages
-                </button>
-                <a href="/bibliotheque" className="w-full flex items-center gap-3 px-4 py-2.5 rounded-lg text-sm font-semibold text-surface-600 hover:bg-surface-50 transition-colors">
-                  <BookOpen size={18} /> Bibliothèque
-                </a>
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-
-        <div className="flex gap-6">
-          {/* Sidebar */}
-          <aside className="hidden lg:block w-56 shrink-0">
-            <nav className="bg-white rounded-xl border border-surface-200 p-2 sticky top-20 space-y-1">
-              {NAV_ITEMS.map(item => (
-                <button key={item.id} onClick={() => setActiveTab(item.id)}
-                  className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-lg text-sm font-semibold transition-colors ${
-                    activeTab === item.id ? 'bg-accent-50 text-accent-700' : 'text-surface-600 hover:bg-surface-50'
-                  }`}>
-                  {item.icon} {item.label}
-                </button>
-              ))}
-              <button onClick={() => { setActiveTab('messages'); setMobileNavOpen(false); }} className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-lg text-sm font-semibold transition-colors ${activeTab === 'messages' ? 'bg-accent-50 text-accent-700' : 'text-surface-600 hover:bg-surface-50'}`} aria-current={activeTab === 'messages' ? "page" : undefined}>
-                <MessageSquare size={18} /> Messages
-              </button>
-              <a href="/bibliotheque" className="w-full flex items-center gap-3 px-4 py-2.5 rounded-lg text-sm font-semibold text-surface-600 hover:bg-surface-50 transition-colors">
-                <BookOpen size={18} /> Bibliothèque
-              </a>
-            </nav>
-          </aside>
-
-          {/* Main Content */}
-          <main className="flex-1 min-w-0">
-            {/* Dashboard Tab */}
+      )}
+    >
+      {/* Dashboard Tab */}
             {activeTab === 'dashboard' && (
               <div className="space-y-6">
                 <div>
@@ -508,9 +447,6 @@ export default function ParentDashboard() {
             )}
 
             {activeTab === 'messages' && <MessagesPanel embedded />}
-          </main>
-        </div>
-      </div>
-    </div>
+    </ApexDashboardShell>
   );
 }

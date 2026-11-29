@@ -91,6 +91,7 @@ export interface CatalogueConfig {
 }
 
 export interface HomeConfig {
+  branding: { logo: string };
   hero: HeroConfig;
   stats: { enabled?: boolean; items: StatItemConfig[] };
   actualite: SectionConfig;
@@ -107,6 +108,9 @@ export interface HomeConfig {
 // ─── Defaults ─────────────────────────────────────────────────────────────────
 
 export const DEFAULT_SITE_CONFIG: HomeConfig = {
+  branding: {
+    logo: '/images/logo%20exacademy.jpeg',
+  },
   hero: {
     enabled: true,
     badge: "L'école de référence en Côte d'Ivoire",

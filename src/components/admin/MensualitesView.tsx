@@ -306,7 +306,7 @@ export default function MensualitesView() {
                       </div>
                       <div className="min-w-0">
                         <p className="font-semibold text-surface-900 text-sm truncate max-w-[180px]">{r.user.name || '—'}</p>
-                        <p className="text-[10px] text-surface-400 truncate max-w-[180px]">{r.user.matricule ? `Matr. ${r.user.matricule} · ` : ''}{r.user.telephone || r.user.email}</p>
+                        <p className="text-[10px] text-surface-400 truncate max-w-[180px]">{r.user.matricule ? `${r.user.matricule} · ` : ''}{r.user.telephone || r.user.email}</p>
                       </div>
                     </div>
                   </td>
@@ -329,14 +329,14 @@ export default function MensualitesView() {
                     <div className="flex items-center gap-1.5">
                       {canCashCollect(r) && (
                         <button onClick={() => openCashPay(r)} title="Encaisser en espèces" aria-label="Encaisser en espèces"
-                          className="w-9 h-9 flex items-center justify-center rounded-lg bg-primary-700 text-white hover:bg-primary-800 transition-colors shrink-0">
-                          <Banknote size={16} strokeWidth={2} className="shrink-0" />
+                          className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground shrink-0">
+                          <Banknote size={18} className="shrink-0" />
                         </button>
                       )}
                       {r.status === "retard" && (
                         <button onClick={() => remindOne(r)} title="Envoyer un rappel" aria-label="Envoyer un rappel"
-                          className="w-9 h-9 flex items-center justify-center rounded-lg bg-primary-100 text-primary-800 border border-primary-300 hover:bg-primary-200 transition-colors shrink-0">
-                          <Send size={16} strokeWidth={2} className="shrink-0" />
+                          className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground shrink-0">
+                          <Send size={18} className="shrink-0" />
                         </button>
                       )}
                     </div>

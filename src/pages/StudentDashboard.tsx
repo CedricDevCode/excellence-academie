@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import { useNavigate, useSearchParams, Link } from "react-router-dom";
 import {
   Home, CreditCard, Bell, LogOut, Menu, X, User,
-  CheckCircle, Clock, Download, GraduationCap,
+  CheckCircle, Clock, Download, GraduationCap, ListChecks,
   Calendar, ChevronRight, BookOpen, Phone, AlertCircle, Loader2, Camera, Save, Printer, Eye, FileText, ShoppingCart, Globe, Plus, Sparkles, MessageSquare
 } from "lucide-react";
 import { getMe, logout as apiLogout, fetchMyPayments, fetchNotifications, markNotificationRead, markAllNotificationsRead, fetchEvents, updateMyProfile, fetchMySubscriptions, fetchOverdueItems, paySubscription, fetchMyContract, signContract, getSignedContractPdfUrl, fetchContractDocument, getContractDocumentUrl, fetchBlogPosts } from "../utils/api";
@@ -11,8 +11,10 @@ import { generatePaymentReceipt, generatePaymentsReport } from "../utils/pdf";
 import StudentSessionsView from "../components/StudentSessionsView";
 import ContractView from "../components/ContractView";
 import StudentPurchasesView from "../components/StudentPurchasesView";
+import StudentQuizView from "../components/student/StudentQuizView";
 import AddCourseModal from "../components/AddCourseModal";
 import MessagesPanel from "../components/MessagesPanel";
+import ApexDashboardShell from "../components/dashboard/ApexDashboardShell";
 import { motion, AnimatePresence } from "framer-motion";
 import { Skeleton, Card, Badge, Button, ProgressBar } from "../components/ui";
 
@@ -20,6 +22,7 @@ const NAV_ITEMS = [
   { icon: <Home size={18} />, label: "Tableau de bord", id: "dashboard" },
   { icon: <CreditCard size={18} />, label: "Mes paiements", id: "payments" },
   { icon: <BookOpen size={18} />, label: "Mes cours", id: "courses" },
+  { icon: <ListChecks size={18} />, label: "Évaluations", id: "evaluations" },
   { icon: <Calendar size={18} />, label: "Calendrier", id: "calendar" },
   { icon: <ShoppingCart size={18} />, label: "Mes achats", id: "purchases" },
   { icon: <FileText size={18} />, label: "Mon contrat", id: "contract" },
@@ -1144,7 +1147,6 @@ function StudentBlogView() {
 export default function StudentDashboard() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const [sidebarOpen, setSidebarOpen] = useState(false);
   const [activeTab, setActiveTab] = useState(() => searchParams.get('tab') || localStorage.getItem('studentTab') || 'dashboard');
   const [showAddCourseModal, setShowAddCourseModal] = useState(() => searchParams.get('openAdd') === '1');
 
@@ -1156,10 +1158,6 @@ export default function StudentDashboard() {
   const [contract, setContract] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [showNotifDropdown, setShowNotifDropdown] = useState(false);
-  const [showUserDropdown, setShowUserDropdown] = useState(false);
-  const notifRef = useRef<HTMLDivElement>(null);
-  const userMenuRef = useRef<HTMLDivElement>(null);
 
   const refreshPayments = useCallback(async () => {
     try {
@@ -1232,15 +1230,6 @@ export default function StudentDashboard() {
 
   useEffect(() => { localStorage.setItem('studentTab', activeTab); }, [activeTab]);
 
-  useEffect(() => {
-    function handleClickOutside(e: MouseEvent) {
-      if (notifRef.current && !notifRef.current.contains(e.target as Node)) setShowNotifDropdown(false);
-      if (userMenuRef.current && !userMenuRef.current.contains(e.target as Node)) setShowUserDropdown(false);
-    }
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
-
   const handleLogout = async () => {
     try { await apiLogout(); } catch { /* ignore */ }
     navigate("/student/login");
@@ -1253,6 +1242,7 @@ export default function StudentDashboard() {
     switch (activeTab) {
       case "payments": return <PaymentsPage payments={payments} subscriptions={subscriptions} overdueItems={overdueItems} onRefresh={handleRefresh} />;
       case "courses": return <CoursesPage subscriptions={subscriptions} onOpenAddCourse={() => setShowAddCourseModal(true)} />;
+      case "evaluations": return <StudentQuizView />;
       case "calendar": return <CalendarPage />;
       case "purchases": return <StudentPurchasesView />;
       case "contract": return <ContractsPage contract={contract} user={user} onRefresh={loadData} />;
@@ -1278,200 +1268,60 @@ export default function StudentDashboard() {
   }
 
   return (
-    <div className="flex h-screen bg-surface-50 font-[Inter,sans-serif] overflow-hidden">
-      <aside className={`fixed inset-y-0 left-0 z-50 w-64 bg-gradient-hero text-white transform transition-transform lg:relative lg:translate-x-0 ${sidebarOpen ? "translate-x-0" : "-translate-x-full"}`} role="navigation" aria-label="Menu étudiant">
-          <div className="flex items-center justify-between p-5 border-b border-white/15">
-          <div className="flex items-center gap-3">
-            <img src="/images/logo%20exacademy.jpeg" alt="Excellence Académie" className="h-10 w-10 rounded-full object-cover border-2 border-white/30" />
-            <div className="min-w-0">
-              <div className="font-black text-sm truncate">Excellence Académie</div>
-              <div className="text-amber-200/90 text-xs truncate">
-                Étudiant
-                {user?.matricule && <span className="block text-[10px] text-amber-200/60 font-mono mt-0.5">{user.matricule}</span>}
-              </div>
-            </div>
-          </div>
-          <button onClick={() => setSidebarOpen(false)} className="lg:hidden text-amber-200/90 hover:text-white" aria-label="Fermer le menu">
-            <X size={20} />
+    <ApexDashboardShell
+      title={activeTitle}
+      subtitle="Excellence Académie • Espace étudiant"
+      section="Espace étudiant"
+      user={user}
+      navGroups={[{ category: "Espace étudiant", items: NAV_ITEMS }]}
+      activeId={activeTab}
+      onSelect={setActiveTab}
+      notifications={notifs}
+      unreadCount={notifs.filter((n) => !n.isRead).length}
+      onMarkAllRead={() => { markAllNotificationsRead().then(loadData).catch(() => {}); }}
+      onMarkRead={(id) => { markNotificationRead(id).then(loadData).catch(() => {}); }}
+      onOpenNotifications={() => setActiveTab('notifs')}
+      onProfile={() => setActiveTab('profile')}
+      onLogout={handleLogout}
+      primaryAction={{ label: "Ajouter une formation", onClick: () => setShowAddCourseModal(true), icon: <Plus size={14} /> }}
+      extraNav={(
+        <div className="space-y-0.5">
+          <button type="button" onClick={() => setActiveTab('messages')} aria-current={activeTab === 'messages' ? 'page' : undefined} className={`flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-all ${activeTab === 'messages' ? 'bg-sidebar-accent text-sidebar-primary' : 'text-sidebar-foreground/70 hover:bg-sidebar-accent/50 hover:text-sidebar-foreground'}`}>
+            <MessageSquare size={18} /> <span className="flex-1 text-start">Messages</span>
           </button>
+          <a href="/bibliotheque" className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-sidebar-foreground/70 hover:bg-sidebar-accent/50 hover:text-sidebar-foreground">
+            <BookOpen size={18} /> <span className="flex-1 text-start">Bibliothèque</span>
+          </a>
         </div>
-
-        <nav className="p-4 space-y-1">
-          {NAV_ITEMS.map(item => (
-            <button key={item.id} onClick={() => { setActiveTab(item.id); setSidebarOpen(false); }}
-              className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-medium transition-all ${activeTab === item.id ? "bg-white/15 text-white font-bold" : "text-amber-100 hover:bg-white/10"}`}
-              aria-current={activeTab === item.id ? "page" : undefined}>
-              {item.icon} {item.label}
-              {activeTab === item.id && <ChevronRight size={16} className="ml-auto" />}
-            </button>
-          ))}
-          <div className="pt-2 mt-2 border-t border-white/15 space-y-1">
-            <button onClick={() => { setActiveTab('messages'); setSidebarOpen(false); }} className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-medium transition-all ${activeTab === 'messages' ? 'bg-white/15 text-white font-bold' : 'text-amber-100 hover:bg-white/10'}`} aria-current={activeTab === 'messages' ? "page" : undefined}>
-              <MessageSquare size={18} /> Messages
-            </button>
-            <a href="/bibliotheque" className="w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-medium text-amber-100 hover:bg-white/10 transition-all">
-              <BookOpen size={18} /> Bibliothèque
-            </a>
-          </div>
-        </nav>
-
-        <div className="absolute bottom-0 left-0 right-0 p-4 border-t border-white/15 space-y-1">
-          <button onClick={handleLogout} className="w-full flex items-center gap-3 px-4 py-2.5 text-red-200 hover:text-white text-sm rounded hover:bg-red-500/20 transition-all" aria-label="Se déconnecter">
-            <LogOut size={18} className="text-red-300 shrink-0" /> Déconnexion
-          </button>
+      )}
+    >
+      {searchParams.get('added') === '1' && (
+        <div className="mb-6 rounded-xl border border-success/30 bg-success/10 p-4 text-xs font-bold text-success flex items-center gap-3">
+          <CheckCircle size={20} className="shrink-0" />
+          <span>Félicitations ! Votre inscription à votre nouvelle formation a été validée avec succès. Vos nouveaux modules et sessions sont désormais actifs.</span>
         </div>
-      </aside>
-
-      {sidebarOpen && <div className="fixed inset-0 bg-black/50 z-40 lg:hidden" onClick={() => setSidebarOpen(false)} role="presentation" />}
-
-      <main className="flex-1 flex flex-col min-w-0 overflow-hidden">
-        <header className="bg-white border-b border-gray-200 px-6 py-2 flex flex-col shrink-0">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-4">
-              <button onClick={() => setSidebarOpen(true)} className="lg:hidden text-gray-500 hover:text-gray-700" aria-label="Ouvrir le menu">
-                <Menu size={22} />
-              </button>
-              <div>
-                <h1 className="font-black text-gray-900">{activeTitle}</h1>
-                <p className="text-gray-400 text-xs">Excellence Académie • Espace étudiant</p>
-              </div>
-            </div>
-            <nav className="hidden lg:flex items-center gap-5 mx-6">
-              <Link to="/" className="text-xs font-semibold text-gray-500 hover:text-accent-500 uppercase tracking-wide transition-colors">Accueil</Link>
-              <Link to="/catalogue" className="text-xs font-semibold text-gray-500 hover:text-accent-500 uppercase tracking-wide transition-colors">Formations</Link>
-              <Link to="/shop" className="text-xs font-semibold text-gray-500 hover:text-accent-500 uppercase tracking-wide transition-colors">Boutique</Link>
-              <Link to="/blog" className="text-xs font-semibold text-gray-500 hover:text-accent-500 uppercase tracking-wide transition-colors">Blog</Link>
-            </nav>
-            <div className="flex items-center gap-3">
-              <Link
-                to="/"
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-gray-200 text-gray-700 hover:text-primary-700 hover:bg-gray-50 text-xs font-bold transition-all shadow-2xs"
-                title="Accéder à la page d'accueil sans se déconnecter"
-              >
-                <Globe size={14} className="text-primary-600" />
-                <span className="hidden sm:inline">Voir le site public</span>
-              </Link>
-            <div className="relative" ref={notifRef}>
-              <button onClick={() => { setShowNotifDropdown(!showNotifDropdown); setShowUserDropdown(false); }} className="relative p-2 text-gray-500 hover:text-gray-700" aria-label="Voir les notifications">
-                <Bell size={20} />
-                {notifs.filter(n => !n.isRead).length > 0 && (
-                  <>
-                    <span className="absolute top-1 right-1 w-2 h-2 bg-accent-500 rounded-full" />
-                    <span className="absolute -top-0.5 -right-0.5 bg-accent-500 text-white text-[9px] font-bold rounded-full w-4 h-4 flex items-center justify-center">
-                      {notifs.filter(n => !n.isRead).length}
-                    </span>
-                  </>
-                )}
-              </button>
-              {showNotifDropdown && (
-                <div className="absolute right-0 top-full mt-2 w-80 bg-white rounded shadow-xl border border-gray-100 z-50 max-h-96 overflow-y-auto">
-                  <div className="p-4 border-b border-gray-100 flex items-center justify-between bg-gray-50/50">
-                    <div className="flex items-center gap-2">
-                      <h3 className="font-bold text-gray-900 text-sm">Notifications</h3>
-                      {notifs.filter(n => !n.isRead).length > 0 && (
-                        <span className="bg-accent-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full">
-                          {notifs.filter(n => !n.isRead).length}
-                        </span>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-2">
-                      {notifs.filter(n => !n.isRead).length > 0 && (
-                        <button
-                          onClick={() => markAllNotificationsRead().then(() => loadData())}
-                          className="text-[11px] text-primary-500 hover:underline font-semibold"
-                        >
-                          Tout lire
-                        </button>
-                      )}
-                      <button onClick={() => { setActiveTab("notifs"); setShowNotifDropdown(false); }} className="text-primary-500 text-xs font-semibold hover:underline">
-                        Voir tout
-                      </button>
-                    </div>
-                  </div>
-                  {notifs.length === 0 ? (
-                    <p className="text-gray-400 text-xs text-center py-6">Aucune notification</p>
-                  ) : (
-                    <div className="divide-y divide-gray-50">
-                      {notifs.slice(0, 5).map((n: any) => (
-                        <div key={n.id} className={`p-4 ${!n.isRead ? "bg-primary-50/50" : ""}`}>
-                          <div className="flex items-start justify-between gap-2">
-                            <div className="flex-1 min-w-0">
-                              <h4 className="font-semibold text-gray-900 text-xs">{n.title}</h4>
-                              <p className="text-gray-500 text-[11px] mt-0.5 line-clamp-2">{n.message}</p>
-                            </div>
-                            <span className="text-[10px] text-gray-400 whitespace-nowrap">{new Date(n.createdAt).toLocaleDateString("fr-FR")}</span>
-                          </div>
-                          {!n.isRead && (
-                            <button onClick={() => markNotificationRead(n.id).then(() => loadData())} className="mt-1.5 text-primary-500 text-[10px] font-semibold hover:underline">
-                              Marquer comme lu
-                            </button>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-            <div className="relative" ref={userMenuRef}>
-              <button onClick={() => { setShowUserDropdown(!showUserDropdown); setShowNotifDropdown(false); }} className="w-9 h-9 rounded-full bg-accent-500 flex items-center justify-center text-white font-black text-xs hover:ring-2 hover:ring-accent-500/50 transition-all" aria-label="Menu utilisateur">
-                {initials}
-              </button>
-              {showUserDropdown && (
-                <div className="absolute right-0 top-full mt-2 w-48 bg-white rounded shadow-xl border border-gray-100 z-50 overflow-hidden">
-                  <div className="p-4 border-b border-gray-100">
-                    <p className="font-semibold text-gray-900 text-sm truncate">{user?.name || "Étudiant"}</p>
-                    <p className="text-gray-400 text-xs">{user?.email || ""}</p>
-                  </div>
-                  <div className="py-1">
-                    <button onClick={() => { setActiveTab('profile'); setShowUserDropdown(false); }} className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-gray-700 hover:bg-gray-50 transition-colors">
-                      <User size={16} className="text-gray-400" /> Profil
-                    </button>
-                    <button onClick={handleLogout} className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-red-600 hover:bg-red-50 transition-colors">
-                      <LogOut size={16} /> Déconnexion
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-          </div>
-        </header>
-
-        <div className="flex-1 overflow-y-auto p-6">
-          {searchParams.get('added') === '1' && (
-            <div className="mb-6 p-4 rounded-xl bg-emerald-50 border-2 border-emerald-200 flex items-center gap-3 text-emerald-800 text-xs font-bold shadow-xs">
-              <CheckCircle size={20} className="text-emerald-600 shrink-0" />
-              <span>
-                Félicitations ! Votre inscription à votre nouvelle formation a été validée avec succès. Vos nouveaux modules et sessions sont désormais actifs.
-              </span>
-            </div>
-          )}
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={activeTab}
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -12 }}
-              transition={{ duration: 0.25 }}
-            >
-              {renderContent()}
-            </motion.div>
-          </AnimatePresence>
-        </div>
-
-        {/* Modal d'ajout de formation supplémentaire à tarif préférentiel */}
-        <AddCourseModal
-          isOpen={showAddCourseModal}
-          onClose={() => setShowAddCourseModal(false)}
-          user={user}
-          subscribedCourseIds={subscriptions.map((s: any) => s.courseId)}
-          onSuccess={() => {
-            loadData();
-            setShowAddCourseModal(false);
-          }}
-        />
-      </main>
-    </div>
+      )}
+      <AnimatePresence mode="wait">
+        <motion.div
+          key={activeTab}
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -12 }}
+          transition={{ duration: 0.25 }}
+        >
+          {renderContent()}
+        </motion.div>
+      </AnimatePresence>
+      <AddCourseModal
+        isOpen={showAddCourseModal}
+        onClose={() => setShowAddCourseModal(false)}
+        user={user}
+        subscribedCourseIds={subscriptions.map((s: any) => s.courseId)}
+        onSuccess={() => {
+          loadData();
+          setShowAddCourseModal(false);
+        }}
+      />
+    </ApexDashboardShell>
   );
 }

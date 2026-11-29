@@ -6,10 +6,11 @@ import {
   AlertCircle, Loader2, Search, Monitor, MapPin, Upload, Download, User, Globe, Trash2, MessageSquare, Edit, Eye
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
-import { getMe, logout as apiLogout, fetchUsers, fetchNotifications, markNotificationRead, fetchEvents, fetchEvaluations, createEvaluation, deleteEvaluation, fetchSessions, completeSession, uploadSessionFile, getSessionFiles, getDownloadUrl, fetchBlogPosts, deleteBlogPost } from "../utils/api";
+import { getMe, logout as apiLogout, fetchUsers, fetchNotifications, markNotificationRead, markAllNotificationsRead, fetchEvents, fetchEvaluations, createEvaluation, deleteEvaluation, fetchSessions, completeSession, uploadSessionFile, getSessionFiles, getDownloadUrl, fetchBlogPosts, deleteBlogPost } from "../utils/api";
 import { useToast } from "../components/Toast";
 import { Skeleton, Card, Badge, Button } from "../components/ui";
 import MessagesPanel from "../components/MessagesPanel";
+import ApexDashboardShell from "../components/dashboard/ApexDashboardShell";
 
 const NAV_ITEMS = [
   { icon: <Home size={18} />, label: "Tableau de bord", id: "dashboard" },
@@ -517,7 +518,6 @@ function BlogView() {
 export default function TeacherDashboard() {
   const navigate = useNavigate();
   const { toast } = useToast();
-  const [sidebarOpen, setSidebarOpen] = useState(false);
   const [activeTab, setActiveTab] = useState(() => localStorage.getItem('teacherTab') || 'dashboard');
 
   const [user, setUser] = useState<any>(null);
@@ -772,102 +772,48 @@ export default function TeacherDashboard() {
   };
 
   return (
-    <div className="flex h-screen bg-surface-50 font-[Inter,sans-serif] overflow-hidden">
-      <aside className={`fixed inset-y-0 left-0 z-50 w-64 bg-gradient-hero text-white transform transition-transform lg:relative lg:translate-x-0 ${sidebarOpen ? "translate-x-0" : "-translate-x-full"}`} role="navigation" aria-label="Menu enseignant">
-        <div className="flex items-center justify-between p-5 border-b border-primary-500/30">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-full bg-white/20 flex items-center justify-center font-black text-sm" aria-hidden="true">{initials}</div>
-            <div>
-              <div className="font-black text-sm truncate max-w-[140px]">{user?.name || "Enseignant"}</div>
-              <div className="text-primary-200 text-xs">Enseignant</div>
-            </div>
-          </div>
-          <button onClick={() => setSidebarOpen(false)} className="lg:hidden text-primary-200 hover:text-white" aria-label="Fermer le menu">
-            <X size={20} />
+    <ApexDashboardShell
+      title="Espace Enseignant"
+      subtitle="Excellence Académie • Gestion pédagogique"
+      section="Espace enseignant"
+      user={user}
+      navGroups={[{ category: "Pédagogie", items: NAV_ITEMS }]}
+      activeId={activeTab}
+      onSelect={setActiveTab}
+      notifications={notifs}
+      unreadCount={notifs.filter((n) => !n.isRead).length}
+      onMarkAllRead={() => { markAllNotificationsRead().then(loadData).catch(() => {}); }}
+      onMarkRead={(id) => { markNotificationRead(id).then(loadData).catch(() => {}); }}
+      onOpenNotifications={() => setActiveTab('notifs')}
+      onLogout={handleLogout}
+      primaryAction={{ label: "Évaluations", onClick: () => setActiveTab('evals'), icon: <FileText size={14} /> }}
+      extraNav={(
+        <div className="space-y-0.5">
+          <button type="button" onClick={() => setActiveTab('messages')} aria-current={activeTab === 'messages' ? 'page' : undefined} className={`flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-all ${activeTab === 'messages' ? 'bg-sidebar-accent text-sidebar-primary' : 'text-sidebar-foreground/70 hover:bg-sidebar-accent/50 hover:text-sidebar-foreground'}`}>
+            <MessageSquare size={18} /> <span className="flex-1 text-start">Messages</span>
           </button>
+          <a href="/bibliotheque" className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-sidebar-foreground/70 hover:bg-sidebar-accent/50 hover:text-sidebar-foreground">
+            <BookOpen size={18} /> <span className="flex-1 text-start">Bibliothèque</span>
+          </a>
         </div>
-        <nav className="p-4 space-y-1">
-          {NAV_ITEMS.map(item => (
-            <motion.button
-              key={item.id}
-              onClick={() => { setActiveTab(item.id); setSidebarOpen(false); }}
-              whileHover={{ scale: 1.02, x: 2 }}
-              whileTap={{ scale: 0.98 }}
-              className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-medium transition-all ${activeTab === item.id ? "bg-white/15 text-white font-bold" : "text-amber-100 hover:bg-white/10"}`}
-              aria-current={activeTab === item.id ? "page" : undefined}>
-              {item.icon} {item.label}
-              {activeTab === item.id && <ChevronRight size={16} className="ml-auto" />}
-            </motion.button>
-          ))}
-          <div className="pt-2 mt-2 border-t border-primary-500/30 space-y-1">
-            <button onClick={() => { setActiveTab('messages'); setSidebarOpen(false); }} className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-medium transition-all ${activeTab === 'messages' ? 'bg-white/15 text-white font-bold' : 'text-amber-100 hover:bg-white/10'}`} aria-current={activeTab === 'messages' ? "page" : undefined}>
-              <MessageSquare size={18} /> Messages
-            </button>
-            <a href="/bibliotheque" className="w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-medium text-amber-100 hover:bg-white/10 transition-all">
-              <BookOpen size={18} /> Bibliothèque
-            </a>
-          </div>
-        </nav>
-        <div className="absolute bottom-0 left-0 right-0 p-4 border-t border-primary-500/30 space-y-1">
-          <button onClick={handleLogout} className="w-full flex items-center gap-3 px-4 py-2.5 text-red-200 hover:text-white text-sm rounded hover:bg-red-500/20 transition-all" aria-label="Se déconnecter">
-            <LogOut size={18} className="text-red-300 shrink-0" /> Déconnexion
-          </button>
-        </div>
-      </aside>
-
-      {sidebarOpen && <div className="fixed inset-0 bg-black/50 z-40 lg:hidden" onClick={() => setSidebarOpen(false)} role="presentation" />}
-
-      <main className="flex-1 flex flex-col min-w-0 overflow-hidden">
-        <header className="bg-white border-b border-gray-200 px-6 py-4 flex items-center justify-between shrink-0">
-          <div className="flex items-center gap-4">
-            <button onClick={() => setSidebarOpen(true)} className="lg:hidden text-gray-500 hover:text-gray-700" aria-label="Ouvrir le menu">
-              <Menu size={22} />
-            </button>
-            <div>
-              <h1 className="font-black text-gray-900">Espace Enseignant</h1>
-              <p className="text-gray-400 text-xs">Excellence Académie • Gestion pédagogique</p>
-            </div>
-          </div>
-          <div className="flex items-center gap-3">
-            <Link
-              to="/"
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-gray-200 text-gray-700 hover:text-primary-700 hover:bg-gray-50 text-xs font-bold transition-all shadow-2xs"
-              title="Accéder à la page d'accueil sans se déconnecter"
-            >
-              <Globe size={14} className="text-primary-600" />
-              <span className="hidden sm:inline">Voir le site public</span>
-            </Link>
-            <button onClick={() => setActiveTab("notifs")} className="relative p-2 text-gray-500 hover:text-gray-700" aria-label="Voir les notifications">
-              <Bell size={20} />
-              {notifs.filter(n => !n.isRead).length > 0 && (
-                <span className="absolute top-1 right-1 w-2 h-2 bg-primary-500 rounded-full" />
-              )}
-            </button>
-            <div className="w-9 h-9 rounded-full bg-primary-500 flex items-center justify-center text-white font-black text-xs" aria-hidden="true">{initials}</div>
-          </div>
-        </header>
-
-        <div className="flex-1 overflow-y-auto p-6">
-          <motion.div
-            initial={{ opacity: 0, y: -10 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="bg-linear-to-r from-primary-500 to-primary-700 rounded p-6 text-white mb-6"
-          >
-            <h2 className="font-black text-xl mb-1">Bon retour parmi nous, {user?.name?.split(" ")[0] || "Enseignant"} !</h2>
-          </motion.div>
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={activeTab}
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -10 }}
-              transition={{ duration: 0.2 }}
-            >
-              {renderContent()}
-            </motion.div>
-          </AnimatePresence>
-        </div>
-      </main>
-    </div>
+      )}
+      welcome={(
+        <motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} className="mb-6 rounded-lg bg-gradient-primary p-6 text-primary-foreground">
+          <h2 className="font-display text-xl font-bold">Bon retour parmi nous, {user?.name?.split(" ")[0] || "Enseignant"} !</h2>
+        </motion.div>
+      )}
+    >
+      <AnimatePresence mode="wait">
+        <motion.div
+          key={activeTab}
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -10 }}
+          transition={{ duration: 0.2 }}
+        >
+          {renderContent()}
+        </motion.div>
+      </AnimatePresence>
+    </ApexDashboardShell>
   );
 }

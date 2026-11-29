@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { ShoppingCart, X, Search, Star, Package, Menu as MenuIcon, Zap, ChevronRight, ChevronLeft, Phone, Store, BookOpen, FileText, Loader2, CheckCircle } from 'lucide-react';
 import { Link, useNavigate, useParams, useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Skeleton, Card, Badge, Button, Container } from '@/components/ui';
+import { Skeleton, Card, Badge, Button, Container, Input } from '@/components/ui';
 import api from '../utils/api';
 import SEOHead from '../components/SEOHead';
 import { addProductToCart, getCartCount, readCart, writeCart } from '../utils/cart';
@@ -153,14 +153,13 @@ export default function Shop() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-surface-50 pt-20 pb-12">
-        <div className="h-[80px]" />
+      <div data-dashboard id="main-content" className="shop-page min-h-screen bg-surface-50 p-3 pb-8 sm:p-5">
         <Container>
-          <div className="mb-6">
-            <Skeleton className="h-12 w-3/4" />
+          <div className="mb-4">
+            <Skeleton className="h-8 w-3/4" />
             <Skeleton className="h-4 w-1/2 mt-2" />
           </div>
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2 md:gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2 sm:gap-2.5">
             {Array.from({ length: 10 }).map((_, i) => (
               <div key={i} className="bg-white rounded border border-gray-100 overflow-hidden">
                 <Skeleton className="aspect-square rounded-none" />
@@ -178,7 +177,7 @@ export default function Shop() {
   }
 
   return (
-    <div className="min-h-screen bg-surface-50 pb-12">
+    <div data-dashboard id="main-content" className="shop-page min-h-screen bg-surface-50 p-3 pb-8 sm:p-5">
       <SEOHead
         title="Boutique ExAcademie"
         description="Livres, brochures et supports de cours pour vos concours. Magistrature, ENA, Greffe, Avocature, Notaire. Livraison à Abidjan et en Côte d'Ivoire."
@@ -189,26 +188,42 @@ export default function Shop() {
         .scrollbar-hide::-webkit-scrollbar { display: none; }
       `}</style>
 
-      <div className="h-[80px]" />
-
-      {/* Search bar */}
-      <div className="bg-white border-b border-gray-200 shadow-sm">
+      <div className="bg-white border-b border-gray-200 shadow-sm -mx-3 sm:-mx-5 px-3 sm:px-5">
         <Container>
-          <div className="flex items-center gap-4 py-3">
+          <div className="flex items-center gap-3 py-2">
             <div className="flex-1 relative">
-              <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+              <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
               <input type="text" value={searchQuery} onChange={e => setSearchQuery(e.target.value)}
                 placeholder="Rechercher un produit..."
-                className="w-full pl-9 pr-4 py-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent transition-all" />
+                className="w-full pl-9 pr-4 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent transition-all" />
             </div>
-            <Link to="/cart" className="relative p-2 hover:bg-surface-50 rounded transition-colors">
-              <ShoppingCart size={22} className="text-primary-600" />
+            <Link to="/cart" className="relative p-2 hover:bg-surface-50 rounded transition-colors" aria-label="Ouvrir le panier">
+              <ShoppingCart size={19} className="text-primary-600" />
               {cartCount > 0 && (
                 <span className="absolute -top-1 -right-1 bg-accent-500 text-white text-[10px] font-bold min-w-[18px] h-[18px] flex items-center justify-center rounded-full">{cartCount}</span>
               )}
             </Link>
           </div>
         </Container>
+      </div>
+
+      <div className="lg:hidden mt-3 flex gap-2 overflow-x-auto pb-1 scrollbar-hide">
+        {types.map(type => (
+          <button key={type} onClick={() => navigate(type === 'ALL' ? '/shop' : `/shop/c/${type.toLowerCase()}`)}
+            className={`shrink-0 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
+              activeType === type ? 'bg-primary-600 text-white border-primary-600' : 'bg-white text-gray-600 border-gray-200'
+            }`}>
+            {type === 'ALL' ? 'Tous' : TYPE_LABELS[type] || type}
+          </button>
+        ))}
+        <button onClick={() => setShowVendorPopup(true)}
+          className="shrink-0 rounded-lg border border-accent-200 bg-accent-50 px-3 py-1.5 text-xs font-semibold text-accent-700">
+          Vendre sur Exacademy
+        </button>
+        <a href="tel:0747439443"
+          className="shrink-0 rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-semibold text-primary-700">
+          Appeler
+        </a>
       </div>
 
       {!isCategoryView && (
@@ -249,7 +264,7 @@ export default function Shop() {
               <div className="flex-1 min-w-0">
                 {banners.length > 0 && (
                   <div className="relative overflow-hidden rounded shadow-card group/carousel">
-                    <div className="relative min-h-[300px] md:min-h-[340px]">
+                    <div className="relative min-h-[210px] sm:min-h-[260px] lg:min-h-[300px]">
                       {banners.map((banner, idx) => {
                         const imgSrc = banner.imageUrl || getProductImg(banner.product?.imageUrl);
                         return (
@@ -257,27 +272,27 @@ export default function Shop() {
                             className={`absolute inset-0 bg-linear-to-r ${banner.backgroundColor} text-white transition-all duration-1000 ease-in-out ${
                               idx === bannerIdx ? 'opacity-100 scale-100' : 'opacity-0 scale-105 pointer-events-none'
                             }`}>
-                            <div className="h-full px-6 md:px-10">
-                              <div className="grid grid-cols-1 md:grid-cols-2 items-center min-h-[300px] md:min-h-[340px] gap-4 py-6">
-                                <div className="space-y-3 z-10">
+                            <div className="h-full px-4 sm:px-6 lg:px-8">
+                              <div className="grid grid-cols-1 md:grid-cols-2 items-center min-h-[210px] sm:min-h-[260px] lg:min-h-[300px] gap-3 py-4">
+                                <div className="space-y-2 z-10">
                                   <div>
                                     <Badge variant="warning" size="md" className="backdrop-blur-sm">
                                       {banner.badgeText || 'Promotion'}
                                     </Badge>
                                   </div>
-                                  <h2 className="text-xl md:text-3xl font-black leading-tight">{banner.title}</h2>
-                                  {banner.subtitle && <p className="text-sm md:text-lg font-semibold text-white/90">{banner.subtitle}</p>}
-                                  {banner.description && <p className="text-xs md:text-sm text-white/80 leading-relaxed max-w-md">{banner.description}</p>}
+                                  <h2 className="text-base sm:text-xl lg:text-2xl font-bold leading-tight">{banner.title}</h2>
+                                  {banner.subtitle && <p className="text-xs sm:text-sm font-semibold text-white/90">{banner.subtitle}</p>}
+                                  {banner.description && <p className="text-[11px] sm:text-xs text-white/80 leading-relaxed max-w-md line-clamp-2">{banner.description}</p>}
                                   {banner.product && (
                                     <div className="flex items-baseline gap-3 flex-wrap">
-                                      <span className="text-xl md:text-2xl font-black text-yellow-300">{banner.product.price.toLocaleString()} FCFA</span>
+                                      <span className="text-lg sm:text-xl font-bold text-yellow-300">{banner.product.price.toLocaleString()} FCFA</span>
                                       {banner.product.originalPrice && (
                                         <span className="text-xs md:text-sm text-white/60 line-through">{banner.product.originalPrice.toLocaleString()} FCFA</span>
                                       )}
                                     </div>
                                   )}
                                   <button onClick={() => banner.product ? navigate(`/shop/product/${banner.product.id}`) : window.scrollTo(0, 400)}
-                                    className="inline-flex items-center gap-2 px-5 py-2.5 bg-white text-accent-600 font-bold rounded hover:bg-gray-50 transition-all hover:scale-105 text-xs md:text-sm shadow-lg">
+                                    className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white text-accent-600 font-bold rounded hover:bg-gray-50 transition-colors text-xs shadow">
                                     {banner.product ? 'Voir le produit' : 'Découvrir'} <ChevronRight size={16} />
                                   </button>
                                 </div>
@@ -286,7 +301,7 @@ export default function Shop() {
                                     <img src={imgSrc} alt={banner.title}
                                       loading={idx === 0 ? 'eager' : 'lazy'}
                                       decoding="async"
-                                      className={`max-w-full max-h-48 md:max-h-64 object-contain drop-shadow-2xl transition-all duration-1000 delay-200 ${
+                                        className={`max-w-full max-h-32 sm:max-h-44 lg:max-h-56 object-contain drop-shadow-xl transition-all duration-1000 delay-200 ${
                                         idx === bannerIdx ? 'opacity-100 scale-100' : 'opacity-0 scale-90'
                                       }`} />
                                   ) : (
@@ -307,12 +322,12 @@ export default function Shop() {
                       <>
                         <button onClick={() => setBannerIdx(i => (i - 1 + banners.length) % banners.length)}
                           aria-label="Bannière précédente"
-                          className="absolute left-2 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-black/30 text-white flex items-center justify-center opacity-0 group-hover/carousel:opacity-100 hover:bg-black/50 transition-all duration-300 backdrop-blur-sm">
+                          className="absolute left-2 top-1/2 -translate-y-1/2 z-20 w-8 h-8 rounded-full bg-black/30 text-white flex items-center justify-center opacity-100 md:opacity-0 md:group-hover/carousel:opacity-100 hover:bg-black/50 transition-all duration-200 backdrop-blur-sm">
                           <ChevronLeft size={20} />
                         </button>
                         <button onClick={() => setBannerIdx(i => (i + 1) % banners.length)}
                           aria-label="Bannière suivante"
-                          className="absolute right-2 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-black/30 text-white flex items-center justify-center opacity-0 group-hover/carousel:opacity-100 hover:bg-black/50 transition-all duration-300 backdrop-blur-sm">
+                          className="absolute right-2 top-1/2 -translate-y-1/2 z-20 w-8 h-8 rounded-full bg-black/30 text-white flex items-center justify-center opacity-100 md:opacity-0 md:group-hover/carousel:opacity-100 hover:bg-black/50 transition-all duration-200 backdrop-blur-sm">
                           <ChevronRight size={20} />
                         </button>
                       </>
@@ -390,7 +405,7 @@ export default function Shop() {
           </div>
         ) : (
           <div key={activeType + searchQuery}>
-            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2 md:gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2 sm:gap-2.5">
               <AnimatePresence mode="popLayout">
                 {filteredProducts.map((product, index) => {
                   const imgs = getAllImgs(product.imageUrl);
@@ -434,14 +449,14 @@ export default function Shop() {
                         </div>
 
                         {/* Content */}
-                        <div className="p-2.5 flex flex-col flex-1 gap-1">
-                          <h3 className="text-sm font-semibold text-gray-900 line-clamp-2 leading-snug">
+                        <div className="p-2 flex flex-col flex-1 gap-1">
+                          <h3 className="text-xs sm:text-sm font-semibold text-gray-900 line-clamp-2 leading-snug">
                             {product.title}
                           </h3>
                           {/* Price */}
-                          <div className="flex items-baseline gap-2 flex-wrap">
-                            <span className="font-black text-base text-surface-900">
-                              {product.price.toLocaleString()} <span className="text-xs font-medium text-surface-500">FCFA</span>
+                          <div className="flex items-baseline gap-1.5 flex-wrap">
+                            <span className="font-bold text-sm text-surface-900">
+                              {product.price.toLocaleString()} <span className="text-[11px] font-medium text-surface-500">FCFA</span>
                             </span>
                             {hasDiscount && (
                               <span className="text-xs text-gray-400 line-through">
@@ -496,7 +511,7 @@ export default function Shop() {
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.9, opacity: 0 }}
               transition={{ type: 'spring', stiffness: 300, damping: 25 }}
-              className="relative bg-white rounded shadow-2xl p-8 mx-4 max-w-md w-full max-h-[90vh] overflow-y-auto"
+              className="relative bg-white rounded shadow-2xl p-4 sm:p-6 mx-3 max-w-lg w-full max-h-[92vh] overflow-y-auto"
             >
               <button onClick={() => { setShowVendorPopup(false); setVendorSuccess(false); setVendorError(''); }}
                 className="absolute top-3 right-3 p-1 hover:bg-surface-50 rounded-full transition-colors">
@@ -548,55 +563,33 @@ export default function Shop() {
                     } finally {
                       setVendorSubmitting(false);
                     }
-                  }} className="space-y-4">
-                    <div>
-                      <label className="block text-xs font-semibold text-gray-700 mb-1">Nom complet *</label>
-                      <input type="text" required value={vendorForm.name} onChange={e => setVendorForm({ ...vendorForm, name: e.target.value })}
-                        placeholder="Votre nom"
-                        className="w-full px-4 py-2.5 border-2 border-gray-200 rounded-lg text-sm focus:border-accent-500 focus:outline-none" />
+                  }} className="space-y-3">
+                    <Input label="Nom complet *" type="text" required value={vendorForm.name} onChange={e => setVendorForm({ ...vendorForm, name: e.target.value })} placeholder="Votre nom" />
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <Input label="Email *" type="email" required value={vendorForm.email} onChange={e => setVendorForm({ ...vendorForm, email: e.target.value })} placeholder="email@exemple.com" />
+                      <Input label="Téléphone *" type="tel" required value={vendorForm.phone} onChange={e => setVendorForm({ ...vendorForm, phone: e.target.value })} placeholder="07 01 02 03 04" />
                     </div>
-                    <div className="grid grid-cols-2 gap-3">
-                      <div>
-                        <label className="block text-xs font-semibold text-gray-700 mb-1">Email *</label>
-                        <input type="email" required value={vendorForm.email} onChange={e => setVendorForm({ ...vendorForm, email: e.target.value })}
-                          placeholder="email@exemple.com"
-                          className="w-full px-4 py-2.5 border-2 border-gray-200 rounded-lg text-sm focus:border-accent-500 focus:outline-none" />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-semibold text-gray-700 mb-1">Telephone *</label>
-                        <input type="tel" required value={vendorForm.phone} onChange={e => setVendorForm({ ...vendorForm, phone: e.target.value })}
-                          placeholder="07 01 02 03 04"
-                          className="w-full px-4 py-2.5 border-2 border-gray-200 rounded-lg text-sm focus:border-accent-500 focus:outline-none" />
-                      </div>
-                    </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-gray-700 mb-1">Nom de votre boutique / activite *</label>
-                      <input type="text" required value={vendorForm.businessName} onChange={e => setVendorForm({ ...vendorForm, businessName: e.target.value })}
-                        placeholder="Ex: Librairie du Savoir"
-                        className="w-full px-4 py-2.5 border-2 border-gray-200 rounded-lg text-sm focus:border-accent-500 focus:outline-none" />
-                    </div>
+                    <Input label="Nom de votre boutique / activité *" type="text" required value={vendorForm.businessName} onChange={e => setVendorForm({ ...vendorForm, businessName: e.target.value })} placeholder="Ex: Librairie du Savoir" />
                     <div>
                       <label className="block text-xs font-semibold text-gray-700 mb-1">Type de produit</label>
                       <select value={vendorForm.productType} onChange={e => setVendorForm({ ...vendorForm, productType: e.target.value })}
-                        className="w-full px-4 py-2.5 border-2 border-gray-200 rounded-lg text-sm focus:border-accent-500 focus:outline-none bg-white">
-                        <option value="">Selectionnez...</option>
+                        className="w-full px-3 py-2 border-2 border-gray-200 rounded-lg text-sm focus:border-accent-500 focus:outline-none bg-white">
+                        <option value="">Sélectionnez...</option>
                         <option value="DOCUMENT">Documents / Cours</option>
                         <option value="LIVRE">Livres</option>
-                        <option value="MATERIEL">Materiel scolaire</option>
+                        <option value="MATERIEL">Matériel scolaire</option>
                         <option value="AUTRE">Autre</option>
                       </select>
                     </div>
                     <div>
                       <label className="block text-xs font-semibold text-gray-700 mb-1">Message (optionnel)</label>
                       <textarea rows={3} value={vendorForm.message} onChange={e => setVendorForm({ ...vendorForm, message: e.target.value })}
-                        placeholder="Decrivez brievement vos produits..."
-                        className="w-full px-4 py-2.5 border-2 border-gray-200 rounded-lg text-sm focus:border-accent-500 focus:outline-none resize-none" />
+                        placeholder="Décrivez brièvement vos produits..."
+                        className="w-full px-3 py-2 border-2 border-gray-200 rounded-lg text-sm focus:border-accent-500 focus:outline-none resize-none" />
                     </div>
-                    <button type="submit" disabled={vendorSubmitting}
-                      className="w-full py-3 bg-accent-500 text-white font-bold rounded-lg hover:bg-accent-600 transition-all shadow-md disabled:opacity-50 flex items-center justify-center gap-2">
-                      {vendorSubmitting ? <Loader2 size={18} className="animate-spin" /> : <Store size={18} />}
-                      {vendorSubmitting ? 'Envoi...' : 'Envoyer ma demande'}
-                    </button>
+                    <Button type="submit" variant="accent" size="sm" loading={vendorSubmitting} icon={!vendorSubmitting && <Store size={15} />} className="w-full">
+                      Envoyer ma demande
+                    </Button>
                   </form>
                 </>
               )}

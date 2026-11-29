@@ -1,8 +1,8 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { ShoppingCart, X, ChevronLeft, MapPin, Phone, User, Lock, CreditCard, Shield, Package, AlertCircle, Bell, LogOut } from 'lucide-react';
-import { Skeleton } from '@/components/ui';
+import { ShoppingCart, X, ChevronLeft, MapPin, Phone, Lock, CreditCard, Shield, AlertCircle, Smartphone } from 'lucide-react';
+import { Skeleton, Input } from '@/components/ui';
 import Card from '@/components/ui/Card';
 import Badge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
@@ -121,13 +121,12 @@ export default function CheckoutPage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-surface-50">
-        <div className="h-[80px]" />
+      <div data-dashboard id="main-content" className="shop-page min-h-screen bg-surface-50 p-3 pb-8 sm:p-5">
         <Container size="narrow">
-          <div className="py-6 space-y-6">
+          <div className="space-y-4">
             <Skeleton className="h-5 w-32" />
             <Skeleton className="h-8 w-56" />
-            <div className="grid grid-cols-1 lg:grid-cols-[1fr_380px] gap-6">
+            <div className="grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-4">
               <div className="space-y-4">
                 {[1, 2, 3].map(i => (
                   <Skeleton key={i} className="h-40 w-full rounded" />
@@ -143,8 +142,8 @@ export default function CheckoutPage() {
 
   if (cartItems.length === 0) {
     return (
-      <div className="min-h-screen bg-surface-50 flex items-center justify-center">
-        <Card padding="lg" className="text-center max-w-md">
+      <div data-dashboard id="main-content" className="shop-page min-h-screen bg-surface-50 flex items-center justify-center p-3">
+        <Card padding="md" className="text-center max-w-md">
           <ShoppingCart size={48} className="mx-auto text-gray-200 mb-4" />
           <h2 className="text-lg font-bold text-gray-700 mb-2">Votre panier est vide</h2>
           <p className="text-gray-400 mb-6 text-sm">Ajoutez des produits depuis la boutique.</p>
@@ -162,20 +161,18 @@ export default function CheckoutPage() {
   };
 
   return (
-    <div className="min-h-screen bg-surface-50">
-      <div className="h-[80px]" />
-
+    <div data-dashboard id="main-content" className="shop-page min-h-screen bg-surface-50 p-3 pb-8 sm:p-5">
       <Container size="narrow">
-        <div className="py-6">
+        <div>
           <Link to="/cart" className="inline-flex items-center gap-1 text-sm text-gray-500 hover:text-accent-500 mb-4 transition-colors">
             <ChevronLeft size={16} /> Retour au panier
           </Link>
 
-          <h1 className="text-2xl font-black text-primary-900 mb-6">Finaliser la commande</h1>
+          <h1 className="text-xl sm:text-2xl font-bold text-primary-900 mb-4">Finaliser la commande</h1>
 
           <form onSubmit={handleSubmit}>
-            <div className="grid grid-cols-1 lg:grid-cols-[1fr_380px] gap-6 items-start">
-              <div className="space-y-5">
+            <div className="grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-4 items-start">
+              <div className="space-y-4">
                 <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }}>
                   <Card padding="md">
                     <h2 className="font-bold text-base text-gray-900 flex items-center gap-2 mb-4">
@@ -183,16 +180,8 @@ export default function CheckoutPage() {
                       Adresse de livraison
                     </h2>
                     <div className="space-y-3">
-                      <div>
-                        <label className="block text-xs font-medium text-gray-500 mb-1">Ville *</label>
-                        <input type="text" value={ville} onChange={e => setVille(e.target.value)} required placeholder="Ex: Abidjan"
-                          className="w-full px-4 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-accent-500/30 focus:border-accent-500 transition-colors" />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-medium text-gray-500 mb-1">Adresse complète</label>
-                        <input type="text" value={adresse} onChange={e => setAdresse(e.target.value)} placeholder="Quartier, rue, numéro..."
-                          className="w-full px-4 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-accent-500/30 focus:border-accent-500 transition-colors" />
-                      </div>
+                      <Input label="Ville *" type="text" value={ville} onChange={e => setVille(e.target.value)} required placeholder="Ex: Abidjan" />
+                      <Input label="Adresse complète" type="text" value={adresse} onChange={e => setAdresse(e.target.value)} placeholder="Quartier, rue, numéro..." />
                     </div>
                   </Card>
                 </motion.div>
@@ -204,15 +193,9 @@ export default function CheckoutPage() {
                       Contact
                     </h2>
                     <div className="space-y-3">
+                      <Input label="Téléphone *" type="tel" value={telephone} onChange={e => setTelephone(e.target.value)} required placeholder="Ex: 07 01 02 03 04" />
                       <div>
-                        <label className="block text-xs font-medium text-gray-500 mb-1">Téléphone *</label>
-                        <input type="tel" value={telephone} onChange={e => setTelephone(e.target.value)} required placeholder="Ex: 07 01 02 03 04"
-                          className="w-full px-4 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-accent-500/30 focus:border-accent-500 transition-colors" />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-medium text-gray-500 mb-1">Numéro WhatsApp (urgence)</label>
-                        <input type="tel" value={whatsapp} onChange={e => setWhatsapp(e.target.value)} placeholder="Numéro à contacter en cas d'urgence"
-                          className="w-full px-4 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-accent-500/30 focus:border-accent-500 transition-colors" />
+                        <Input label="Numéro WhatsApp (urgence)" type="tel" value={whatsapp} onChange={e => setWhatsapp(e.target.value)} placeholder="Numéro à contacter en cas d'urgence" />
                         <p className="text-[11px] text-gray-400 mt-1">Ce numéro sera utilisé pour vous contacter en cas de besoin</p>
                       </div>
                     </div>
@@ -228,11 +211,11 @@ export default function CheckoutPage() {
                     <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                       {paymentMethods.map(m => (
                         <button key={m.id} type="button" onClick={() => setPaymentMethod(m.id)}
-                          className={`flex flex-col items-center justify-center py-3 px-2 rounded border-2 text-xs font-semibold transition-all cursor-pointer ${paymentMethod === m.id ? 'border-accent-500 bg-accent-50 text-accent-600' : 'border-gray-200 text-gray-500 hover:border-gray-300'}`}>
+                          className={`flex flex-col items-center justify-center py-2 px-1.5 rounded border-2 text-[11px] font-semibold transition-colors cursor-pointer ${paymentMethod === m.id ? 'border-accent-500 bg-accent-50 text-accent-600' : 'border-gray-200 text-gray-500 hover:border-gray-300'}`}>
                           {m.image ? (
-                            <img src={m.image} alt={m.name} className="h-8 w-auto object-contain mb-1" />
+                            <img src={m.image} alt={m.name} className="h-6 w-auto object-contain mb-1" />
                           ) : (
-                            <span className="text-lg mb-1">{m.name === 'Mobile Money' ? '📱' : '💳'}</span>
+                            <span className="mb-1">{m.name === 'Mobile Money' ? <Smartphone size={18} /> : <CreditCard size={18} />}</span>
                           )}
                           <span>{m.name}</span>
                           {paymentMethod === m.id && (
@@ -286,8 +269,8 @@ export default function CheckoutPage() {
 
                   <div className="border-t border-gray-100 pt-3">
                     <div className="flex justify-between items-center">
-                      <span className="text-lg font-bold text-gray-900">Total</span>
-                      <span className="text-2xl font-black text-accent-500">{total.toLocaleString()} FCFA</span>
+                      <span className="font-bold text-gray-900">Total</span>
+                      <span className="text-lg sm:text-xl font-bold text-accent-500">{total.toLocaleString()} FCFA</span>
                     </div>
                   </div>
 
@@ -310,12 +293,12 @@ export default function CheckoutPage() {
                   <Button
                     type="submit"
                     variant="accent"
-                    size="lg"
+                    size="sm"
                     className="w-full"
                     loading={submitting}
                     icon={submitting ? undefined : <Lock size={16} />}
                   >
-                    {submitting ? 'Traitement...' : `Confirmer et payer ${total.toLocaleString()} FCFA`}
+                    {submitting ? 'Traitement...' : `Payer ${total.toLocaleString()} FCFA`}
                   </Button>
                 </Card>
               </div>

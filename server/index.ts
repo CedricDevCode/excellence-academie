@@ -8,6 +8,7 @@ import rateLimit from 'express-rate-limit';
 import cookieParser from 'cookie-parser';
 import bcrypt from 'bcrypt';
 import { prisma } from './utils/prisma';
+import { authenticateToken } from './middleware/authMiddleware';
 
 import userRoutes from './routes/userRoutes';
 import paymentRoutes from './routes/paymentRoutes';
@@ -32,6 +33,10 @@ import categoryRoutes from './routes/categoryRoutes';
 import pushRoutes from './routes/pushRoutes';
 import appSettingsRoutes from './routes/appSettingsRoutes';
 import mediaRoutes from './routes/mediaRoutes';
+import auditRoutes from './routes/auditRoutes';
+import advancedRoutes from './routes/advancedRoutes';
+import quizRoutes from './routes/quizRoutes';
+import { startQuizExpiryWorker } from './services/quizTimeService';
 import chatRoutes from './routes/chatRoutes';
 import { seedFormations } from './seed-courses';
 import { ensureSessionTables } from './controllers/sessionController';
@@ -51,7 +56,7 @@ async function ensureContractNullableColumns() {
     const cols: any[] = await prisma.$queryRaw`
       SELECT column_name::text AS column_name, is_nullable
       FROM information_schema.columns
-      WHERE table_name = 'Contract' AND table_schema = 'public'
+      WHERE table_name = 'Contract' AND table_schema = current_schema()
         AND column_name IN ('signatureData', 'signedAt')
     `;
     if (!cols.length) return;
@@ -69,12 +74,103 @@ async function ensureContractNullableColumns() {
   }
 }
 
+async function ensureCurrentSchemaEnums() {
+  const [session]: any[] = await prisma.$queryRaw`SELECT current_schema()::text AS schema`;
+  const currentSchema = session?.schema;
+
+  const definitions = [
+    { name: 'Role', values: ['ADMIN', 'STUDENT', 'TEACHER', 'ACCOUNTANT', 'SECRETARY', 'PARENT'], columns: [] },
+    { name: 'EventType', values: ['COURSE', 'EXAM', 'EVENT'], columns: [] },
+    {
+      name: 'QuizStatut', values: ['BROUILLON', 'PUBLIE'],
+      columns: [{ table: 'Quiz', column: 'statut', fallback: 'BROUILLON' }],
+    },
+    {
+      name: 'CorrectionPolicy', values: ['JAMAIS', 'APRES_SOUMISSION', 'APRES_DATE_FIN', 'APRES_DELAI'],
+      columns: [{ table: 'Quiz', column: 'afficherCorrection', fallback: 'APRES_SOUMISSION' }],
+    },
+    {
+      name: 'QuestionType', values: ['QCM_UNIQUE', 'QCM_MULTIPLE', 'VRAI_FAUX', 'PROBLEME'],
+      columns: [{ table: 'Question', column: 'type', fallback: 'QCM_UNIQUE' }],
+    },
+    {
+      name: 'TentativeStatut', values: ['EN_COURS', 'SOUMIS', 'EXPIRE'],
+      columns: [{ table: 'Tentative', column: 'statut', fallback: 'EN_COURS' }],
+    },
+  ];
+
+  for (const definition of definitions) {
+    const existing: any[] = await prisma.$queryRaw`
+      SELECT 1 FROM pg_type t
+      JOIN pg_namespace n ON n.oid = t.typnamespace
+      WHERE t.typname = ${definition.name} AND t.typtype = 'e' AND n.nspname = current_schema()
+    `;
+    if (!existing.length) {
+      const values = definition.values.map(value => `'${value}'`).join(', ');
+      await prisma.$executeRawUnsafe(`CREATE TYPE "${definition.name}" AS ENUM (${values})`);
+      console.log(`  ➕ Type ${definition.name} créé`);
+    } else {
+      const labels: any[] = await prisma.$queryRaw`
+        SELECT e.enumlabel::text AS label
+        FROM pg_enum e
+        JOIN pg_type t ON t.oid = e.enumtypid
+        JOIN pg_namespace n ON n.oid = t.typnamespace
+        WHERE t.typname = ${definition.name} AND n.nspname = current_schema()
+      `;
+      const known = new Set(labels.map((row) => row.label));
+      for (const value of definition.values) {
+        if (known.has(value)) continue;
+        await prisma.$executeRawUnsafe(`ALTER TYPE "${definition.name}" ADD VALUE IF NOT EXISTS '${value}'`);
+        console.log(`  ➕ Valeur ${value} ajoutée à ${definition.name}`);
+      }
+    }
+
+    for (const column of definition.columns) {
+      const [info]: any[] = await prisma.$queryRaw`
+        SELECT udt_schema::text AS schema FROM information_schema.columns
+        WHERE table_schema = current_schema() AND table_name = ${column.table} AND column_name = ${column.column}
+      `;
+      if (!info || info.schema === currentSchema) continue;
+      await prisma.$executeRawUnsafe(`ALTER TABLE "${column.table}" ALTER COLUMN "${column.column}" DROP DEFAULT`);
+      await prisma.$executeRawUnsafe(`ALTER TABLE "${column.table}" ALTER COLUMN "${column.column}" TYPE "${definition.name}" USING "${column.column}"::text::"${definition.name}"`);
+      await prisma.$executeRawUnsafe(`ALTER TABLE "${column.table}" ALTER COLUMN "${column.column}" SET DEFAULT '${column.fallback}'`);
+      console.log(`  ➕ Colonne ${column.table}."${column.column}" alignée sur ${definition.name}`);
+    }
+  }
+
+  const newColumns = [
+    { table: 'Quiz', column: 'correctionDelayMinutes', definition: 'INTEGER NOT NULL DEFAULT 0' },
+    { table: 'Question', column: 'donnees', definition: 'TEXT' },
+    { table: 'Question', column: 'travailAttendu', definition: 'TEXT' },
+    { table: 'Question', column: 'reponseAttendue', definition: 'TEXT' },
+    { table: 'Reponse', column: 'reponseTexte', definition: 'TEXT' },
+  ];
+  for (const item of newColumns) {
+    const [info]: any[] = await prisma.$queryRaw`
+      SELECT 1 FROM information_schema.columns
+      WHERE table_schema = current_schema() AND table_name = ${item.table} AND column_name = ${item.column}
+    `;
+    if (info) continue;
+    await prisma.$executeRawUnsafe(`ALTER TABLE "${item.table}" ADD COLUMN "${item.column}" ${item.definition}`);
+    console.log(`  ➕ Colonne ${item.table}."${item.column}" ajoutée`);
+  }
+
+  const [optionColumn]: any[] = await prisma.$queryRaw`
+    SELECT is_nullable::text AS nullable FROM information_schema.columns
+    WHERE table_schema = current_schema() AND table_name = 'Reponse' AND column_name = 'optionId'
+  `;
+  if (optionColumn?.nullable === 'NO') {
+    await prisma.$executeRawUnsafe(`ALTER TABLE "Reponse" ALTER COLUMN "optionId" DROP NOT NULL`);
+    console.log('  ➕ Colonne Reponse."optionId" rendue nullable');
+  }
+}
+
 async function ensureCourseColumns() {
   // Vérifier si la table Course existe
   const tableCheck: any[] = await prisma.$queryRaw`
     SELECT EXISTS (
       SELECT 1 FROM information_schema.tables
-      WHERE table_name = 'Course' AND table_schema = 'public'
+      WHERE table_name = 'Course' AND table_schema = current_schema()
     ) AS exists
   `;
   if (!tableCheck[0]?.exists) {
@@ -85,7 +181,7 @@ async function ensureCourseColumns() {
   // Récupérer les colonnes existantes de la table Course
   const existingCols: any[] = await prisma.$queryRaw`
     SELECT column_name::text AS column_name FROM information_schema.columns
-    WHERE table_name = 'Course' AND table_schema = 'public'
+    WHERE table_name = 'Course' AND table_schema = current_schema()
   `;
   const existingNames = new Set(existingCols.map((c: any) => c.column_name));
 
@@ -385,6 +481,9 @@ app.use('/api/banners', bannerRoutes);
 app.use('/api/blog', blogRoutes);
 app.use('/api/siteconfig', siteConfigRoutes);
 app.use('/api/app-settings', appSettingsRoutes);
+app.use('/api/audit', auditRoutes);
+app.use('/api/advanced', advancedRoutes);
+app.use('/api/quiz', quizRoutes);
 app.use('/api', chatRoutes);
 
 // ─── Presence Tracking (online users) ────────────────────────────────────────
@@ -392,14 +491,14 @@ const onlineUsers = new Map<string, number>(); // userId -> lastHeartbeat timest
 const PRESENCE_TIMEOUT_MS = 60_000; // 60s without heartbeat = offline
 
 // Heartbeat endpoint: clients POST /api/presence/heartbeat every 30s
-app.post('/api/presence/heartbeat', (req, res) => {
-  const userId = req.body?.userId || req.user?.id;
+app.post('/api/presence/heartbeat', authenticateToken, (req, res) => {
+  const userId = req.user?.id;
   if (userId) onlineUsers.set(userId, Date.now());
   res.json({ ok: true });
 });
 
 // GET /api/presence/online — returns list of online user IDs
-app.get('/api/presence/online', (req, res) => {
+app.get('/api/presence/online', authenticateToken, (req, res) => {
   const now = Date.now();
   // Clean stale entries
   for (const [uid, ts] of onlineUsers) {
@@ -409,7 +508,7 @@ app.get('/api/presence/online', (req, res) => {
 });
 
 // GET /api/presence/status/:userId — check single user
-app.get('/api/presence/status/:userId', (req, res) => {
+app.get('/api/presence/status/:userId', authenticateToken, (req, res) => {
   const ts = onlineUsers.get(req.params.userId);
   const isOnline = ts ? (Date.now() - ts) < PRESENCE_TIMEOUT_MS : false;
   res.json({ online: isOnline });
@@ -604,6 +703,8 @@ async function initDatabaseDefaults() {
     console.log('🔄 Établissement de la connexion Prisma...');
     await prisma.$connect();
     console.log('✅ Connexion Prisma active.');
+
+    await ensureCurrentSchemaEnums();
 
     // Initialiser les tables de sessions personnalisées en toute sécurité
     await ensureSessionTables();
@@ -883,6 +984,7 @@ async function initDatabaseDefaults() {
     console.error('Erreur initialisation admin / formations :', err);
   } finally {
     dbReady = true;
+    startQuizExpiryWorker();
     console.log('✅ Backend prêt à recevoir les requêtes API.');
   }
 }

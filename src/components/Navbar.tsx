@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
+import { usePreferences } from "../context/PreferencesContext";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Menu,
@@ -58,6 +59,7 @@ const POPULAR_SEARCHES = [
 export default function Navbar() {
   const location = useLocation();
   const navigate = useNavigate();
+  const { siteLogo } = usePreferences();
 
   const [menuOpen, setMenuOpen] = useState(false);
   const [catOpen, setCatOpen] = useState(false);
@@ -270,7 +272,7 @@ export default function Navbar() {
         {/* Logo */}
         <Link to="/" className="flex items-center gap-2 shrink-0 mr-1 lg:mr-3 group">
           <img
-            src="/images/logo%20exacademy.jpeg"
+            src={siteLogo}
             alt="Logo"
             className="h-8 w-8 rounded-full object-cover ring-2 ring-white/20 group-hover:ring-accent-400 transition-all"
           />

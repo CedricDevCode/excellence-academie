@@ -5,7 +5,7 @@ import {
   Clock, Calendar, Save, Banknote
 } from "lucide-react";
 import {
-  fetchUsers, createUser, updateUser, deleteUser, registerStudent, registerAndPay,
+  fetchUsers, fetchStudents, createUser, updateUser, deleteUser, registerStudent, registerAndPay,
   sendBulkNotification, fetchCourses, fetchPaymentsByUser, fetchSubscriptionsByUser,
   initCashPayment, confirmCashPayment, resendCashPaymentOtp,
   initRegistrationCompletion, confirmRegistrationCompletion, resendRegistrationCompletionOtp
@@ -18,6 +18,7 @@ import StudentRegistrationForm from "../StudentRegistrationForm";
 import { calcRegistrationTotal, calcMonthlyTotal, PAYS, VILLES, isDiaspora } from "../../constants/student";
 
 import { generateTempPassword } from "./helpers";
+import { useStudents, useCourses, useInvalidate } from "../../hooks/queries";
 
 function StudentsView() {
   const [users, setUsers] = useState<any[]>([]);
@@ -269,16 +270,22 @@ function StudentsView() {
     }
   };
 
-  const loadUsers = () => {
-    setLoading(true);
-    fetchUsers()
-      .then(data => setUsers(data.filter((u: any) => u.role === 'STUDENT')))
-      .catch(err => console.error(err))
-      .finally(() => setLoading(false));
-    fetchCourses().then(setCourses).catch(console.error);
-  };
+  const studentsQuery = useStudents();
+  const coursesQuery = useCourses();
+  const invalidate = useInvalidate();
 
-  useEffect(() => { loadUsers(); }, []);
+  useEffect(() => {
+    if (studentsQuery.data) setUsers(studentsQuery.data);
+  }, [studentsQuery.data]);
+
+  useEffect(() => {
+    if (coursesQuery.data) setCourses(coursesQuery.data);
+  }, [coursesQuery.data]);
+
+  const loadUsers = () => {
+    invalidate.students();
+    invalidate.courses();
+  };
 
   // Helper: get courses list for a student
   const getStudentCourses = (u: any) => {
@@ -534,7 +541,7 @@ function StudentsView() {
     }
   };
 
-  if (loading) return <LoadingSpinner />;
+  if (studentsQuery.isLoading && !studentsQuery.data) return <LoadingSpinner />;
 
   return (
     <div className="space-y-6">
@@ -778,7 +785,7 @@ function StudentsView() {
                                   {u.name || 'Sans nom'}
                                 </button>
                                 {u.matricule && (
-                                  <span className="text-[11px] text-gray-400 font-mono">Matr: {u.matricule}</span>
+                                  <span className="text-[11px] text-gray-400 font-mono">{u.matricule}</span>
                                 )}
                               </div>
                             </div>
@@ -859,18 +866,18 @@ function StudentsView() {
                           <td className="px-5 py-4 text-right whitespace-nowrap">
                             <div className="flex items-center justify-end gap-2">
                               {(studentCourses.length === 0 || !(u.payments || []).some((p: any) => p.status === 'SUCCESS')) && (
-                                <button onClick={() => openCompletion(u)} className="w-9 h-9 flex items-center justify-center rounded-lg bg-amber-100 text-amber-800 border border-amber-300 hover:bg-amber-200 transition-colors shrink-0" title="Finaliser l'inscription (encaisser le paiement)" aria-label="Finaliser l'inscription">
-                                  <Banknote size={16} strokeWidth={2} className="shrink-0" />
+                                <button onClick={() => openCompletion(u)} className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground shrink-0" title="Finaliser l'inscription (encaisser le paiement)" aria-label="Finaliser l'inscription">
+                                  <Banknote size={18} className="shrink-0" />
                                 </button>
                               )}
-                              <button onClick={() => openEditModal(u)} className="w-9 h-9 flex items-center justify-center rounded-lg bg-primary-100 text-primary-800 border border-primary-300 hover:bg-primary-200 transition-colors shrink-0" title="Modifier" aria-label="Modifier">
-                                <Edit size={16} strokeWidth={2} className="shrink-0" />
+                              <button onClick={() => openEditModal(u)} className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground shrink-0" title="Modifier" aria-label="Modifier">
+                                <Edit size={18} className="shrink-0" />
                               </button>
-                              <button onClick={() => handleToggleActive(u)} className={`w-9 h-9 flex items-center justify-center rounded-lg border transition-colors shrink-0 ${u.isActive !== false ? 'bg-yellow-100 text-yellow-800 border-yellow-300 hover:bg-yellow-200' : 'bg-green-100 text-green-800 border-green-300 hover:bg-green-200'}`} title={u.isActive !== false ? 'Désactiver' : 'Activer'} aria-label={u.isActive !== false ? 'Désactiver' : 'Activer'}>
-                                {u.isActive !== false ? <Clock size={16} strokeWidth={2} className="shrink-0" /> : <CheckCircle size={16} strokeWidth={2} className="shrink-0" />}
+                              <button onClick={() => handleToggleActive(u)} className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground shrink-0" title={u.isActive !== false ? 'Désactiver' : 'Activer'} aria-label={u.isActive !== false ? 'Désactiver' : 'Activer'}>
+                                {u.isActive !== false ? <Clock size={18} className="shrink-0" /> : <CheckCircle size={18} className="shrink-0" />}
                               </button>
-                              <button onClick={() => handleDeleteStudent(u)} className="w-9 h-9 flex items-center justify-center rounded-lg bg-red-100 text-red-700 border border-red-300 hover:bg-red-200 transition-colors shrink-0" title="Supprimer" aria-label="Supprimer">
-                                <Trash2 size={16} strokeWidth={2} className="shrink-0" />
+                              <button onClick={() => handleDeleteStudent(u)} className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-destructive shrink-0" title="Supprimer" aria-label="Supprimer">
+                                <Trash2 size={18} className="shrink-0" />
                               </button>
                             </div>
                           </td>
@@ -953,7 +960,7 @@ function StudentsView() {
                     <h3 className="font-black text-lg">{paymentsStudent.name || 'Etudiant'}</h3>
                     <p className="text-white/70 text-sm">{paymentsStudent.email}</p>
                     <div className="flex items-center gap-3 mt-1 text-xs text-white/60">
-                      {paymentsStudent.matricule && <span>Matr: {paymentsStudent.matricule}</span>}
+                      {paymentsStudent.matricule && <span>{paymentsStudent.matricule}</span>}
                       {paymentsStudent.ville && <span className="flex items-center gap-1"><MapPin size={10} />{paymentsStudent.ville}</span>}
                       {paymentsStudent.createdAt && <span>Inscrit le {new Date(paymentsStudent.createdAt).toLocaleDateString('fr-FR')}</span>}
                     </div>
@@ -1462,7 +1469,7 @@ function StudentsView() {
                 <p className="font-bold text-surface-900 truncate">{studentToDelete.name || 'Sans nom'}</p>
                 <p className="text-xs text-surface-500 truncate">{studentToDelete.email}</p>
                 <div className="flex items-center gap-2 mt-0.5">
-                  {studentToDelete.matricule && <span className="text-[10px] font-mono text-surface-400">Matr. {studentToDelete.matricule}</span>}
+                  {studentToDelete.matricule && <span className="text-[10px] font-mono text-surface-400">{studentToDelete.matricule}</span>}
                   {studentToDelete.ville && <span className="text-[10px] text-surface-400 flex items-center gap-0.5"><MapPin size={9} />{studentToDelete.ville}</span>}
                 </div>
               </div>
@@ -1489,7 +1496,7 @@ function StudentsView() {
               <div className="min-w-0 flex-1">
                 <h3 className="font-black text-lg leading-tight">Modifier l'étudiant</h3>
                 <p className="text-amber-100/90 text-xs mt-0.5 truncate">
-                  {editingStudent.matricule ? <span className="font-mono">Matr. {editingStudent.matricule}</span> : editingStudent.email}
+                      {editingStudent.matricule ? <span className="font-mono">{editingStudent.matricule}</span> : editingStudent.email}
                 </p>
               </div>
               <button onClick={() => { setShowEditModal(false); setEditingStudent(null); }} className="text-amber-100 hover:text-white bg-white/10 hover:bg-white/20 rounded p-2 transition-colors shrink-0" aria-label="Fermer"><X size={18} /></button>

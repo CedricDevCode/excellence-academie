@@ -52,6 +52,11 @@ model User {
   hiddenMessages HiddenMessage[]
   parentLinks    ParentStudent[] @relation("ParentOf")
   studentLinks  ParentStudent[] @relation("StudentOf")
+  attendances   Attendance[]
+  examAttempts  ExamAttempt[]
+  quizzesCreated Quiz[]         @relation("QuizCreator")
+  quizTentatives Tentative[]
+  leadsConverted Lead[]         @relation("LeadConvertedBy")
   createdAt     DateTime        @default(now())
   updatedAt     DateTime        @updatedAt
 }
@@ -99,6 +104,7 @@ model Course {
   subscriptions   Subscription[]
   events          CalendarEvent[]
   evaluations     Evaluation[]
+  quizzes         Quiz[]
   blogPosts       BlogPost[]
   createdAt       DateTime       @default(now())
   updatedAt       DateTime       @updatedAt
@@ -628,6 +634,132 @@ model SiteConfig {
   updatedAt DateTime @updatedAt
 }
 
+model AuditLog {
+  id         String   @id @default(uuid())
+  actorId    String?
+  actorName  String?
+  action     String
+  entity     String
+  entityId   String?
+  details    String?
+  ip         String?
+  createdAt  DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([entity, entityId])
+  @@index([actorId])
+}
+
+// ─── Présences ────────────────────────────────────────────────────────────────
+model Attendance {
+  id          String   @id @default(uuid())
+  studentId   String
+  student     User     @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  courseId    String?
+  date        DateTime @db.Date
+  status      String   @default("PRESENT") // PRESENT | ABSENT | RETARD | EXCUSE
+  note        String?
+  recordedById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([studentId, courseId, date])
+  @@index([studentId, date])
+  @@index([date])
+}
+
+// ─── Bulletins (instantanés de notes) ─────────────────────────────────────────
+model ReportCard {
+  id          String   @id @default(uuid())
+  studentId   String
+  period      String   // ex: "2026-1" (trimestre)
+  title       String   @default("Bulletin")
+  lines       Json     // [{course, score, maxScore, coefficient, teacher}]
+  average     Float?
+  rank        Int?
+  totalStudents Int?
+  comment     String?
+  issuedById  String?
+  issuedAt    DateTime @default(now())
+  createdAt   DateTime @default(now())
+
+  @@unique([studentId, period])
+  @@index([studentId])
+}
+
+// ─── Examens blancs / QCM ─────────────────────────────────────────────────────
+model Exam {
+  id          String   @id @default(uuid())
+  title       String
+  description String?
+  courseId    String?
+  durationMin Int      @default(30)
+  questions   Json     // [{id, question, options:[], correctIndex, points}]
+  isPublished Boolean  @default(false)
+  createdById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  attempts    ExamAttempt[]
+  @@index([courseId])
+}
+
+model ExamAttempt {
+  id          String   @id @default(uuid())
+  examId      String
+  exam        Exam     @relation(fields: [examId], references: [id], onDelete: Cascade)
+  studentId   String
+  student     User     @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  answers     Json     // {questionId: optionIndex}
+  score       Float
+  maxScore    Float
+  percent     Float
+  passed      Boolean  @default(false)
+  startedAt   DateTime @default(now())
+  finishedAt  DateTime?
+
+  @@index([studentId])
+  @@index([examId])
+}
+
+// ─── CRM / Prospects ──────────────────────────────────────────────────────────
+model Lead {
+  id          String   @id @default(uuid())
+  name        String
+  email       String?
+  phone       String?
+  city        String?
+  source      String   @default("site") // site | whatsapp | referral | manual
+  status      String   @default("NEW")  // NEW | CONTACTED | QUALIFIED | CONVERTED | LOST
+  note        String?
+  courseId    String?
+  convertedById String?
+  convertedBy User?    @relation("LeadConvertedBy", fields: [convertedById], references: [id])
+  convertedAt DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([status])
+  @@index([createdAt])
+}
+
+// ─── Facturation / lettrage ───────────────────────────────────────────────────
+model Invoice {
+  id          String   @id @default(uuid())
+  number      String   @unique
+  userId      String
+  paymentId   String?
+  amount      Float
+  status      String   @default("PAID") // PAID | PARTIAL | UNPAID | CANCELLED
+  issuedAt    DateTime @default(now())
+  dueAt       DateTime?
+  notes       String?
+  createdAt   DateTime @default(now())
+
+  @@index([userId])
+  @@index([status])
+}
+
 /// Paramètres globaux de l'application (tarification, configuration métier).
 model AppSettings {
   id                     String   @id @default(uuid())
@@ -656,4 +788,175 @@ model PendingRegistration {
   geniusPhone     String?
   expiresAt       DateTime
   createdAt       DateTime @default(now())
+}
+
+// ─── Module Quiz / Évaluation (fait maison) ───────────────────────────────────
+
+enum QuizStatut {
+  BROUILLON
+  PUBLIE
+}
+
+enum CorrectionPolicy {
+  JAMAIS
+  APRES_SOUMISSION
+  APRES_DATE_FIN
+  APRES_DELAI
+}
+
+enum QuestionType {
+  QCM_UNIQUE
+  QCM_MULTIPLE
+  VRAI_FAUX
+  PROBLEME
+}
+
+enum TentativeStatut {
+  EN_COURS
+  SOUMIS
+  EXPIRE
+}
+
+model Quiz {
+  id                  String            @id @default(uuid())
+  courseId            String
+  course              Course            @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  titre               String
+  description         String?
+  instructions        String?
+  dureeMinutes        Int               @default(30)
+  dateDebut           DateTime
+  dateFin             DateTime
+  notePassage         Float             @default(10)
+  tentativesMax       Int               @default(1)
+  melangerQuestions   Boolean           @default(false)
+  melangerOptions     Boolean           @default(false)
+  afficherCorrection  CorrectionPolicy  @default(APRES_SOUMISSION)
+  correctionDelayMinutes Int            @default(0)
+  statut              QuizStatut        @default(BROUILLON)
+  createdById         String?
+  createdBy           User?             @relation("QuizCreator", fields: [createdById], references: [id])
+  questions           Question[]
+  tentatives          Tentative[]
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
+
+  @@index([courseId])
+  @@index([statut, dateDebut, dateFin])
+}
+
+model Question {
+  id          String        @id @default(uuid())
+  quizId      String
+  quiz        Quiz          @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  type        QuestionType  @default(QCM_UNIQUE)
+  enonce      String
+  explication String?
+  points      Float         @default(1)
+  ordre       Int           @default(0)
+  sourcePage  Int?
+  sourceExtrait String?
+  donnees     String?
+  travailAttendu String?
+  reponseAttendue String?
+  generated   Boolean       @default(false)
+  difficulte  String?
+  options     Option[]
+  reponses    Reponse[]
+  createdAt   DateTime      @default(now())
+
+  @@index([quizId, ordre])
+}
+
+model Option {
+  id          String    @id @default(uuid())
+  questionId  String
+  question    Question  @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  texte       String
+  estCorrecte Boolean   @default(false)
+  ordre       Int       @default(0)
+  reponses    Reponse[]
+
+  @@index([questionId, ordre])
+}
+
+model Tentative {
+  id            String           @id @default(uuid())
+  quizId        String
+  quiz          Quiz             @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  etudiantId    String
+  etudiant      User             @relation(fields: [etudiantId], references: [id], onDelete: Cascade)
+  debutReel     DateTime         @default(now())
+  finPrevue     DateTime
+  soumisLe      DateTime?
+  statut        TentativeStatut  @default(EN_COURS)
+  score         Float?
+  scoreMax      Float?
+  reussi        Boolean          @default(false)
+  activeKey     String?          @unique
+  questionOrder String[]         @default([])
+  optionOrder   Json?
+  tabSwitches   Int              @default(0)
+  lastHeartbeat DateTime?
+  reponses      Reponse[]
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+
+  @@index([quizId, etudiantId])
+  @@index([statut, finPrevue])
+}
+
+model Reponse {
+  id          String    @id @default(uuid())
+  tentativeId String
+  tentative   Tentative @relation(fields: [tentativeId], references: [id], onDelete: Cascade)
+  questionId  String
+  question    Question  @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  optionId    String?
+  option      Option?   @relation(fields: [optionId], references: [id], onDelete: Cascade)
+  reponseTexte String?
+  reponduLe   DateTime  @default(now())
+
+  @@unique([tentativeId, questionId, optionId])
+  @@index([tentativeId])
+}
+
+model QuizDocument {
+  id            String   @id @default(uuid())
+  quizId        String?
+  courseId      String
+  fileName      String
+  mimeType      String
+  data          Bytes
+  size          Int
+  pageCount     Int      @default(0)
+  uploadedById  String
+  createdAt     DateTime @default(now())
+
+  @@index([courseId])
+  @@index([uploadedById])
+}
+
+model GenerationJob {
+  id            String   @id @default(uuid())
+  quizId        String
+  documentId    String
+  status        String   @default("EN_ATTENTE") // EN_ATTENTE | EXTRACTION | GENERATION | TERMINE | ERREUR
+  progress      Int      @default(0)
+  questionCount Int      @default(10)
+  types         Json
+  difficulty    String   @default("moyen")
+  language      String   @default("fr")
+  pageFrom      Int?
+  pageTo        Int?
+  generatedCount Int     @default(0)
+  tokens        Int      @default(0)
+  costEstimate  Float    @default(0)
+  error         String?
+  createdById   String
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([createdById, createdAt])
+  @@index([quizId])
 }

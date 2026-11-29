@@ -3,8 +3,10 @@ import { ArrowLeft } from "lucide-react";
 import { motion } from "framer-motion";
 import StudentRegistrationForm from "../components/StudentRegistrationForm";
 import SEOHead from '../components/SEOHead';
+import { usePreferences } from '../context/PreferencesContext';
 
 export default function StudentRegister() {
+  const { siteLogo } = usePreferences();
   const [searchParams] = useSearchParams();
   const redirectTo = searchParams.get('redirect') || '';
 
@@ -30,7 +32,7 @@ export default function StudentRegister() {
           className="bg-white rounded shadow-xl border border-surface-100 overflow-hidden"
         >
           <div className="flex items-center gap-3 px-8 pt-8 pb-6 border-b border-surface-100">
-            <img src="/images/logo%20exacademy.jpeg" alt="Excellence Académie" className="w-12 h-12 rounded-full object-cover ring-2 ring-primary-100" />
+            <img src={siteLogo} alt="Excellence Académie" className="w-12 h-12 rounded-full object-cover ring-2 ring-primary-100" />
             <div>
               <h1 className="font-black text-xl text-surface-900">Inscription</h1>
               <p className="text-surface-500 text-sm">Rejoignez 500+ étudiants qui réussissent</p>

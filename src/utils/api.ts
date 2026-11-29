@@ -195,6 +195,22 @@ export const fetchStudents = async (): Promise<User[]> => {
   return Array.isArray(data) ? data : data.users || [];
 };
 
+export type PagedResult<T> = { items: T[]; total: number; page: number; totalPages: number };
+
+export const fetchStudentsPaged = async (page = 1, limit = 50, search = ''): Promise<PagedResult<User>> => {
+  const params = new URLSearchParams({ role: 'STUDENT', page: String(page), limit: String(limit) });
+  if (search) params.set('search', search);
+  const res = await authFetch(`${API_BASE_URL}/users?${params.toString()}`);
+  if (!res.ok) throw new Error('Failed to fetch students');
+  const data = await res.json();
+  return {
+    items: Array.isArray(data) ? data : data.users || [],
+    total: data?.pagination?.total ?? (Array.isArray(data) ? data.length : 0),
+    page: data?.pagination?.page ?? page,
+    totalPages: data?.pagination?.totalPages ?? 1,
+  };
+};
+
 export const fetchOnlineUsers = async (): Promise<string[]> => {
   const res = await authFetch(`${API_BASE_URL}/presence/online`);
   if (!res.ok) return [];
@@ -644,6 +660,262 @@ export const updateSiteConfig = async (content: unknown) => {
   if (!res.ok) {
     const body = await res.json().catch(() => null);
     throw new Error(body?.message || 'Failed to update site config');
+  }
+  return res.json();
+};
+
+export type AdvancedModule =
+  | 'attendance'
+  | 'report-cards'
+  | 'exams'
+  | 'attempts'
+  | 'leads'
+  | 'invoices';
+
+export const fetchAdvanced = async (module: AdvancedModule, params: Record<string, string | number> = {}) => {
+  const query = new URLSearchParams();
+  Object.entries(params).forEach(([k, v]) => query.set(k, String(v)));
+  const res = await authFetch(`${API_BASE_URL}/advanced/${module}?${query.toString()}`);
+  if (!res.ok) throw new Error(`Erreur lors du chargement de ${module}`);
+  return res.json();
+};
+
+export const createAdvanced = async (module: AdvancedModule, data: unknown) => {
+  const res = await authFetch(`${API_BASE_URL}/advanced/${module}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data),
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => null);
+    throw new Error(body?.error || 'Erreur lors de la création');
+  }
+  return res.json();
+};
+
+export const updateAdvanced = async (module: AdvancedModule, id: string, data: unknown) => {
+  const res = await authFetch(`${API_BASE_URL}/advanced/${module}/${id}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data),
+  });
+  if (!res.ok) throw new Error('Erreur lors de la mise à jour');
+  return res.json();
+};
+
+export const deleteAdvanced = async (module: AdvancedModule, id: string) => {
+  const res = await authFetch(`${API_BASE_URL}/advanced/${module}/${id}`, { method: 'DELETE' });
+  if (!res.ok) throw new Error('Erreur lors de la suppression');
+};
+
+// ─── Quiz / Évaluation ────────────────────────────────────────────────────────
+
+export const fetchQuizzes = async () => {
+  const res = await authFetch(`${API_BASE_URL}/quiz`);
+  if (!res.ok) throw new Error('Erreur lors du chargement des évaluations');
+  return res.json();
+};
+
+export const fetchQuiz = async (id: string) => {
+  const res = await authFetch(`${API_BASE_URL}/quiz/${id}`);
+  if (!res.ok) throw new Error('Erreur lors du chargement de l’évaluation');
+  return res.json();
+};
+
+export const saveQuiz = async (data: unknown, id?: string) => {
+  const res = await authFetch(`${API_BASE_URL}/quiz${id ? `/${id}` : ''}`, {
+    method: id ? 'PUT' : 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data),
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => null);
+    throw new Error(body?.error || 'Erreur lors de l’enregistrement');
+  }
+  return res.json();
+};
+
+export const duplicateQuiz = async (id: string) => {
+  const res = await authFetch(`${API_BASE_URL}/quiz/${id}/duplicate`, { method: 'POST' });
+  if (!res.ok) throw new Error('Erreur lors de la duplication');
+  return res.json();
+};
+
+export const setQuizStatus = async (id: string, statut: 'BROUILLON' | 'PUBLIE') => {
+  const res = await authFetch(`${API_BASE_URL}/quiz/${id}/status`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ statut }),
+  });
+  if (!res.ok) throw new Error('Erreur lors du changement de statut');
+  return res.json();
+};
+
+export const deleteQuiz = async (id: string) => {
+  const res = await authFetch(`${API_BASE_URL}/quiz/${id}`, { method: 'DELETE' });
+  if (!res.ok) throw new Error('Erreur lors de la suppression');
+};
+
+export const fetchQuizResults = async (id: string, csv = false) => {
+  const res = await authFetch(`${API_BASE_URL}/quiz/${id}/results${csv ? '?export=csv' : ''}`);
+  if (!res.ok) throw new Error('Erreur lors du chargement des résultats');
+  return csv ? res.text() : res.json();
+};
+
+export const fetchStudentQuizzes = async () => {
+  const res = await authFetch(`${API_BASE_URL}/quiz/student/list`);
+  if (!res.ok) throw new Error('Erreur lors du chargement des évaluations');
+  return res.json();
+};
+
+export const fetchQuizIntro = async (id: string) => {
+  const res = await authFetch(`${API_BASE_URL}/quiz/student/${id}/intro`);
+  if (!res.ok) {
+    const body = await res.json().catch(() => null);
+    throw new Error(body?.error || 'Évaluation indisponible');
+  }
+  return res.json();
+};
+
+export const startQuiz = async (id: string) => {
+  const res = await authFetch(`${API_BASE_URL}/quiz/student/${id}/start`, { method: 'POST' });
+  if (!res.ok) {
+    const body = await res.json().catch(() => null);
+    throw new Error(body?.error || 'Impossible de démarrer le quiz');
+  }
+  return res.json();
+};
+
+export const fetchActiveQuiz = async (id: string) => {
+  const res = await authFetch(`${API_BASE_URL}/quiz/student/attempt/${id}`);
+  if (!res.ok) {
+    const body = await res.json().catch(() => null);
+    throw new Error(body?.error || 'Tentative introuvable');
+  }
+  return res.json();
+};
+
+export const fetchQuizRemaining = async (id: string) => {
+  const res = await authFetch(`${API_BASE_URL}/quiz/student/attempt/${id}/remaining`);
+  if (!res.ok) throw new Error('Erreur de synchronisation');
+  return res.json();
+};
+
+export const saveQuizAnswer = async (id: string, questionId: string, optionIds: string[], reponseTexte?: string) => {
+  const res = await authFetch(`${API_BASE_URL}/quiz/student/attempt/${id}/answer`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ questionId, optionIds, ...(reponseTexte !== undefined ? { reponseTexte } : {}) }),
+  });
+  if (!res.ok) throw new Error('Erreur lors de l’enregistrement de la réponse');
+  return res.json();
+};
+
+export const submitQuizAttempt = async (id: string, auto = false) => {
+  const res = await authFetch(`${API_BASE_URL}/quiz/student/attempt/${id}/submit`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ auto }),
+  });
+  if (!res.ok) throw new Error('Erreur lors de la soumission');
+  return res.json();
+};
+
+export const fetchQuizResult = async (id: string) => {
+  const res = await authFetch(`${API_BASE_URL}/quiz/student/attempt/${id}/result`);
+  if (!res.ok) throw new Error('Erreur lors de la lecture du résultat');
+  return res.json();
+};
+
+export const logQuizEvent = async (id: string, type: string) => {
+  await authFetch(`${API_BASE_URL}/quiz/student/attempt/${id}/event`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ type }),
+  }).catch(() => {});
+};
+
+export const generateQuizQuestions = async (formData: FormData) => {
+  const res = await authFetch(`${API_BASE_URL}/quiz/generate`, { method: 'POST', body: formData });
+  if (!res.ok) {
+    const body = await res.json().catch(() => null);
+    throw new Error(body?.error || 'Erreur lors de la génération');
+  }
+  return res.json();
+};
+
+export const fetchGenerationStatus = async (jobId: string) => {
+  const res = await authFetch(`${API_BASE_URL}/quiz/generate/${jobId}`);
+  if (!res.ok) throw new Error('Erreur lors du suivi de la génération');
+  return res.json();
+};
+
+export const regenerateQuestionWithAi = async (id: string) => {
+  const res = await authFetch(`${API_BASE_URL}/quiz/generate/question/${id}/regenerate`, { method: 'POST' });
+  if (!res.ok) {
+    const body = await res.json().catch(() => null);
+    throw new Error(body?.error || 'Régénération impossible');
+  }
+  return res.json();
+};
+
+export const fetchOptions = async (): Promise<{
+  students: Array<{ id: string; name: string; email: string; matricule: string | null }>;
+  courses: Array<{ id: string; title: string }>;
+}> => {
+  const res = await authFetch(`${API_BASE_URL}/advanced/options`);
+  if (!res.ok) throw new Error('Erreur lors du chargement des options');
+  return res.json();
+};
+
+export const convertLead = async (id: string) => {
+  const res = await authFetch(`${API_BASE_URL}/advanced/leads/${id}/convert`, { method: 'POST' });
+  if (!res.ok) throw new Error('Erreur lors de la conversion du prospect');
+  return res.json();
+};
+
+export const fetchPublishedExams = async () => {
+  const res = await authFetch(`${API_BASE_URL}/advanced/exams?limit=50`);
+  if (!res.ok) throw new Error('Erreur lors du chargement des examens');
+  const data = await res.json();
+  return (data?.items || []).filter((e: any) => e.isPublished);
+};
+
+export const submitExamAttempt = async (examId: string, answers: Record<string, number>) => {
+  const res = await authFetch(`${API_BASE_URL}/advanced/exams/${examId}/attempt`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ answers }),
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => null);
+    throw new Error(body?.error || 'Erreur lors de l’envoi du test');
+  }
+  return res.json();
+};
+
+export const nextInvoiceNumber = async () => {
+  const res = await authFetch(`${API_BASE_URL}/advanced/invoices/next-number`);
+  if (!res.ok) throw new Error('Erreur lors de la génération du numéro');
+  return res.json();
+};
+
+export const fetchAudit = async () => {
+  const res = await authFetch(`${API_BASE_URL}/audit?limit=100`);
+  if (!res.ok) throw new Error('Erreur lors du chargement du journal');
+  return res.json();
+};
+
+export const uploadSiteLogo = async (file: File): Promise<{ url: string }> => {
+  const formData = new FormData();
+  formData.append('logo', file);
+  const res = await authFetch(`${API_BASE_URL}/siteconfig/logo`, {
+    method: 'POST',
+    body: formData,
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => null);
+    throw new Error(body?.message || 'Erreur lors de l\'upload du logo');
   }
   return res.json();
 };

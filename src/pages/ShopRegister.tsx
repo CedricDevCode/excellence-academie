@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { ArrowLeft, User, Mail, Lock, Phone, Eye, EyeOff, AlertCircle, Loader2, ShoppingBag } from "lucide-react";
+import { ArrowLeft, User, Mail, Lock, Phone, Eye, EyeOff, AlertCircle, ShoppingBag } from "lucide-react";
 import api from "../utils/api";
 import SEOHead from "../components/SEOHead";
+import { Button, Input } from "@/components/ui";
 
 export default function ShopRegister() {
   const navigate = useNavigate();
@@ -54,7 +55,7 @@ export default function ShopRegister() {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50 flex items-center justify-center p-4">
+    <div data-dashboard id="main-content" className="shop-page min-h-screen bg-gray-50 flex items-center justify-center p-3 sm:p-5">
       <SEOHead
         title="Créer un compte boutique"
         description="Créez votre compte Excellence Académie pour commander et suivre vos achats sur la boutique en ligne."
@@ -66,13 +67,13 @@ export default function ShopRegister() {
           <ArrowLeft size={16} /> Retour à la connexion
         </Link>
 
-        <div className="bg-white rounded shadow-xl border border-gray-100 p-8">
-          <div className="text-center mb-6">
-            <div className="w-14 h-14 rounded bg-primary-600 flex items-center justify-center mx-auto mb-4 shadow-lg">
-              <ShoppingBag size={24} className="text-white" />
+        <div className="bg-white rounded shadow-lg border border-gray-100 p-4 sm:p-6">
+          <div className="text-center mb-5">
+            <div className="w-11 h-11 rounded bg-primary-600 flex items-center justify-center mx-auto mb-3 shadow">
+              <ShoppingBag size={20} className="text-white" />
             </div>
-            <h1 className="text-2xl font-black text-gray-900">Créer un compte boutique</h1>
-            <p className="text-gray-500 text-sm mt-1">Pour passer commande et suivre vos achats</p>
+            <h1 className="text-xl font-bold text-gray-900">Créer un compte boutique</h1>
+            <p className="text-gray-500 text-xs mt-1">Pour passer commande et suivre vos achats</p>
           </div>
 
           {error && (
@@ -82,69 +83,41 @@ export default function ShopRegister() {
             </div>
           )}
 
-          <form onSubmit={handleSubmit} className="space-y-4">
+          <form onSubmit={handleSubmit} className="space-y-3">
             <div aria-hidden="true" className="absolute -left-[9999px] top-auto h-px w-px overflow-hidden">
               <label htmlFor="shop-website">Site web</label>
               <input id="shop-website" name="website" type="text" tabIndex={-1} autoComplete="off"
                 value={form.website} onChange={e => setForm({ ...form, website: e.target.value })} />
             </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-semibold text-gray-700 mb-1">Prénom *</label>
-                <input type="text" value={form.prenom} onChange={e => setForm({ ...form, prenom: e.target.value })}
-                  placeholder="Jean"
-                  className="w-full px-4 py-3 border-2 border-gray-200 rounded focus:border-primary-600 focus:outline-none text-sm transition-colors" />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-gray-700 mb-1">Nom *</label>
-                <input type="text" value={form.nom} onChange={e => setForm({ ...form, nom: e.target.value })}
-                  placeholder="Kouamé"
-                  className="w-full px-4 py-3 border-2 border-gray-200 rounded focus:border-primary-600 focus:outline-none text-sm transition-colors" />
-              </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <Input label="Prénom *" type="text" value={form.prenom} onChange={e => setForm({ ...form, prenom: e.target.value })} placeholder="Jean" />
+              <Input label="Nom *" type="text" value={form.nom} onChange={e => setForm({ ...form, nom: e.target.value })} placeholder="Kouamé" />
             </div>
 
-            <div>
-              <label className="block text-xs font-semibold text-gray-700 mb-1">Email *</label>
-              <div className="relative">
-                <Mail size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-                <input type="email" value={form.email} onChange={e => setForm({ ...form, email: e.target.value })}
-                  placeholder="exemple@email.com"
-                  className="w-full pl-10 pr-4 py-3 border-2 border-gray-200 rounded focus:border-primary-600 focus:outline-none text-sm transition-colors" />
-              </div>
-            </div>
+            <Input label="Email *" type="email" icon={<Mail size={15} />} value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} placeholder="exemple@email.com" />
 
             <div>
               <label className="block text-xs font-semibold text-gray-700 mb-1">Mot de passe *</label>
               <div className="relative">
-                <Lock size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                <Lock size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
                 <input type={showPass ? 'text' : 'password'} value={form.password} onChange={e => setForm({ ...form, password: e.target.value })}
-                  placeholder="••••••••"
-                  className="w-full pl-10 pr-10 py-3 border-2 border-gray-200 rounded focus:border-primary-600 focus:outline-none text-sm transition-colors" />
-                <button type="button" onClick={() => setShowPass(!showPass)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600">
-                  {showPass ? <EyeOff size={18} /> : <Eye size={18} />}
+                  placeholder="8 caractères minimum"
+                  className="w-full pl-10 pr-10 py-2 border-2 border-gray-200 rounded-lg text-sm focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-100 transition-all" />
+                <button type="button" onClick={() => setShowPass(!showPass)} aria-label={showPass ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 cursor-pointer">
+                  {showPass ? <EyeOff size={16} /> : <Eye size={16} />}
                 </button>
               </div>
             </div>
 
-            <div>
-              <label className="block text-xs font-semibold text-gray-700 mb-1">Téléphone *</label>
-              <div className="relative">
-                <Phone size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-                <input type="tel" value={form.telephone} onChange={e => setForm({ ...form, telephone: e.target.value })}
-                  placeholder="07 01 02 03 04"
-                  className="w-full pl-10 pr-4 py-3 border-2 border-gray-200 rounded focus:border-primary-600 focus:outline-none text-sm transition-colors" />
-              </div>
-            </div>
+            <Input label="Téléphone *" type="tel" icon={<Phone size={15} />} value={form.telephone} onChange={e => setForm({ ...form, telephone: e.target.value })} placeholder="07 01 02 03 04" />
 
-            <button type="submit" disabled={loading}
-              className="w-full py-3 bg-primary-600 hover:bg-primary-700 text-white font-black rounded transition-all shadow-lg hover:shadow-xl disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 cursor-pointer">
-              {loading ? <Loader2 size={18} className="animate-spin" /> : <User size={18} />}
-              {loading ? 'Création...' : 'Créer mon compte'}
-            </button>
+            <Button type="submit" variant="primary" size="sm" loading={loading} icon={!loading && <User size={15} />} className="w-full">
+              Créer mon compte
+            </Button>
           </form>
 
-          <p className="text-center text-gray-500 text-sm mt-6">
+          <p className="text-center text-gray-500 text-xs mt-5">
             Déjà un compte ?{" "}
             <Link to={`/student/login${redirectTo ? `?redirect=${encodeURIComponent(redirectTo)}` : ''}`} className="text-primary-600 font-bold hover:text-primary-700">
               Connectez-vous

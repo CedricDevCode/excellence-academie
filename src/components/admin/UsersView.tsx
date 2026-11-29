@@ -4,7 +4,7 @@ import {
   Eye, EyeOff, CheckCircle, XCircle, Loader2, Clock, Wifi, WifiOff
 } from "lucide-react";
 import {
-  fetchUsers, createUser, updateUser, deleteUser, fetchStudents, fetchOnlineUsers, sendHeartbeat
+  fetchUsers, createUser, updateUser, deleteUser, fetchStudents, fetchOnlineUsers
 } from "../../utils/api";
 import { useToast } from "../Toast";
 import { generateTempPassword } from "./helpers";
@@ -48,8 +48,7 @@ export default function UsersView() {
   useEffect(() => {
     loadUsers();
     loadOnline();
-    // Heartbeat every 30s + refresh online list
-    const hb = setInterval(() => { sendHeartbeat(); loadOnline(); }, 30000);
+    const hb = setInterval(loadOnline, 30000);
     return () => clearInterval(hb);
   }, [loadOnline]);
 

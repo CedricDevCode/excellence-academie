@@ -239,6 +239,33 @@ function ComptaView() {
   const scolariteInscriptions = useMemo(() => filteredScolaritePayments.filter((p: any) => p.type === 'INSCRIPTION'), [filteredScolaritePayments]);
   const scolariteMensualites = useMemo(() => filteredScolaritePayments.filter((p: any) => p.type === 'MENSUALITE'), [filteredScolaritePayments]);
 
+  const groupedScolarite = useMemo(() => {
+    const map = new Map<string, any>();
+    for (const p of filteredScolaritePayments) {
+      const day = new Date(p.createdAt).toDateString();
+      const key = `${p.userId || p.user?.id || p.user?.email || 'x'}_${day}`;
+      const existing = map.get(key);
+      if (existing) {
+        existing.types.push(p.type);
+        existing.amounts.push(Number(p.amount));
+        existing.discount += Number(p.discountAmount || 0);
+      } else {
+        map.set(key, {
+          key,
+          user: p.user,
+          course: p.course,
+          date: p.createdAt,
+          types: [p.type],
+          amounts: [Number(p.amount)],
+          formule: p.formule,
+          discount: Number(p.discountAmount || 0),
+          discountNote: p.discountNote,
+        });
+      }
+    }
+    return Array.from(map.values());
+  }, [filteredScolaritePayments]);
+
   // Depenses: apply city filter
   const filteredExpenses = useMemo(() => {
     return dateFilteredExpenses.filter((e: any) => {
@@ -317,7 +344,7 @@ function ComptaView() {
         type="button"
         onClick={handlePrintPoint}
         title="Imprimer le point financier selon la période choisie"
-        className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-ink-900 text-gold-300 text-xs font-bold hover:bg-ink-800 transition-colors"
+        className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary text-primary-foreground text-xs font-bold hover:opacity-90 transition-opacity"
       >
         <FileText size={13} /> Imprimer le point
       </button>
@@ -369,7 +396,7 @@ function ComptaView() {
                 <TrendingUp size={18} />
                 <span className="text-primary-100 text-sm font-medium">Total Revenus</span>
               </div>
-              <div className="text-3xl font-black relative z-10">{formatPrice(totalRevenus)}</div>
+              <div className="text-xl sm:text-2xl lg:text-3xl font-black truncate relative z-10">{formatPrice(totalRevenus)}</div>
               <div className="text-primary-200 text-sm mt-1 relative z-10">FCFA &bull; {paidPayments.length} paiements</div>
             </div>
             <div className="bg-white rounded p-5 shadow-sm border border-gray-100">
@@ -377,7 +404,7 @@ function ComptaView() {
                 <GraduationCap size={18} />
                 <span className="text-sm font-medium">Inscriptions</span>
               </div>
-              <div className="text-3xl font-black text-blue-600">{formatPrice(scolariteInscriptions.reduce((a: number, p: any) => a + Number(p.amount), 0))}</div>
+              <div className="text-xl sm:text-2xl lg:text-3xl font-black truncate text-blue-600">{formatPrice(scolariteInscriptions.reduce((a: number, p: any) => a + Number(p.amount), 0))}</div>
               <div className="text-gray-400 text-sm mt-1">{scolariteInscriptions.length} inscriptions</div>
             </div>
             <div className="bg-white rounded p-5 shadow-sm border border-gray-100">
@@ -385,7 +412,7 @@ function ComptaView() {
                 <CreditCard size={18} />
                 <span className="text-sm font-medium">Mensualités</span>
               </div>
-              <div className="text-3xl font-black text-green-600">{formatPrice(scolariteMensualites.reduce((a: number, p: any) => a + Number(p.amount), 0))}</div>
+              <div className="text-xl sm:text-2xl lg:text-3xl font-black truncate text-green-600">{formatPrice(scolariteMensualites.reduce((a: number, p: any) => a + Number(p.amount), 0))}</div>
               <div className="text-gray-400 text-sm mt-1">{scolariteMensualites.length} versements</div>
             </div>
             <div className="bg-white rounded p-5 shadow-sm border border-gray-100">
@@ -393,7 +420,7 @@ function ComptaView() {
                 <DollarSign size={18} />
                 <span className="text-sm font-medium">Moyenne / paiement</span>
               </div>
-              <div className="text-3xl font-black text-gray-900">
+              <div className="text-xl sm:text-2xl lg:text-3xl font-black truncate text-gray-900">
                 {filteredScolaritePayments.length > 0 ? formatPrice(Math.round(filteredScolaritePayments.reduce((a: number, p: any) => a + Number(p.amount), 0) / filteredScolaritePayments.length)) : '0'}
               </div>
               <div className="text-gray-400 text-sm mt-1">FCFA moyen</div>
@@ -452,42 +479,51 @@ function ComptaView() {
               </div>
             ) : (
               <div className="divide-y divide-gray-50">
-                {filteredScolaritePayments.slice(0, 15).map((p: any) => (
-                  <div key={p.id} className="px-5 py-3.5 flex items-center gap-3 hover:bg-primary-50/30 transition-colors">
-                    <div className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 text-xs font-bold ${p.type === 'INSCRIPTION' ? 'bg-blue-100 text-blue-600' : 'bg-green-100 text-green-600'}`}>
-                      {p.type === 'INSCRIPTION' ? <GraduationCap size={16} /> : <CreditCard size={16} />}
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span className="font-semibold text-gray-900 text-sm truncate">{p.user?.name || 'Client inconnu'}</span>
-                        <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full ${p.type === 'INSCRIPTION' ? 'bg-blue-100 text-blue-700' : 'bg-green-100 text-green-700'}`}>
-                          {p.type === 'INSCRIPTION' ? 'Inscription' : 'Mensualité'}
-                        </span>
-                        {Number(p.discountAmount || 0) > 0 && (
-                          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800" title={`Remise de ${formatPrice(Number(p.discountAmount))} FCFA — ${p.discountNote || 'sans justificatif'}${p.discountDate ? ' — remise le ' + new Date(p.discountDate).toLocaleDateString('fr-FR') : ''}`}>
-                            Remise −{formatPrice(Number(p.discountAmount))} F
-                          </span>
-                        )}
-                        {p.formule && (
-                          <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-gray-100 text-gray-600">
-                            {p.formule === 'en_ligne' ? 'En ligne' : p.formule === 'les_deux' ? 'Hybride' : p.coursParticuliers ? 'Particulier' : 'Présentiel'}
-                          </span>
-                        )}
+                {groupedScolarite.slice(0, 15).map((g: any) => {
+                  const hasInscription = g.types.includes('INSCRIPTION');
+                  const hasMensualite = g.types.includes('MENSUALITE');
+                  const inscriptionAmount = hasInscription ? g.amounts[g.types.indexOf('INSCRIPTION')] : 0;
+                  const mensualiteAmount = hasMensualite ? g.amounts[g.types.indexOf('MENSUALITE')] : 0;
+                  return (
+                    <div key={g.key} className="px-3 sm:px-5 py-3 flex items-center gap-2 sm:gap-3 hover:bg-primary-50/30 transition-colors">
+                      <div className="w-9 h-9 rounded-full flex items-center justify-center shrink-0 text-xs font-bold bg-primary-100 text-primary-700">
+                        {hasInscription ? <GraduationCap size={16} /> : <CreditCard size={16} />}
                       </div>
-                      <div className="text-gray-400 text-xs flex items-center gap-2">
-                        <span>{new Date(p.createdAt).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' })}</span>
-                        {p.user?.ville && <span className="flex items-center gap-0.5"><MapPin size={10} />{p.user.ville}</span>}
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="font-semibold text-gray-900 text-sm truncate">{g.user?.name || 'Client inconnu'}</span>
+                          {hasInscription && (
+                            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-blue-100 text-blue-700">Inscription</span>
+                          )}
+                          {hasMensualite && (
+                            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-green-100 text-green-700">Mensualité</span>
+                          )}
+                          {g.discount > 0 && (
+                            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800" title={`Remise de ${formatPrice(g.discount)} FCFA — ${g.discountNote || 'sans justificatif'}`}>
+                              Remise −{formatPrice(g.discount)} F
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-gray-400 text-[11px] flex items-center gap-2 mt-0.5">
+                          <span>{new Date(g.date).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' })}</span>
+                          {g.user?.ville && <span className="flex items-center gap-0.5"><MapPin size={10} />{g.user.ville}</span>}
+                        </div>
+                      </div>
+                      <div className="text-right shrink-0 space-y-0.5">
+                        {hasInscription && (
+                          <div className="font-black text-blue-600 text-[11px] sm:text-xs">Inscription : {formatPrice(inscriptionAmount)} F</div>
+                        )}
+                        {hasMensualite && (
+                          <div className="font-black text-green-600 text-[11px] sm:text-xs">Mensualité : {formatPrice(mensualiteAmount)} F</div>
+                        )}
+                        {g.course && <div className="text-gray-400 text-[10px] truncate max-w-[100px] sm:max-w-[120px]">{g.course.title}</div>}
                       </div>
                     </div>
-                    <div className="text-right shrink-0">
-                      <div className="font-black text-primary-600 text-sm">+{formatPrice(p.amount)} FCFA</div>
-                      {p.course && <div className="text-gray-400 text-xs truncate max-w-[120px]">{p.course.title}</div>}
-                    </div>
-                  </div>
-                ))}
-                {filteredScolaritePayments.length > 15 && (
+                  );
+                })}
+                {groupedScolarite.length > 15 && (
                   <div className="px-5 py-3 bg-gray-50 text-center text-sm text-gray-400">
-                    +{filteredScolaritePayments.length - 15} autres paiements
+                    +{groupedScolarite.length - 15} autres paiements
                   </div>
                 )}
               </div>
@@ -507,7 +543,7 @@ function ComptaView() {
                 <ShoppingCart size={18} />
                 <span className="text-accent-100 text-sm font-medium">Ventes Boutique</span>
               </div>
-              <div className="text-3xl font-black relative z-10">{formatPrice(totalShopRevenus)}</div>
+              <div className="text-xl sm:text-2xl lg:text-3xl font-black truncate relative z-10">{formatPrice(totalShopRevenus)}</div>
               <div className="text-accent-100 text-sm mt-1 relative z-10">FCFA &bull; {paidShopOrders.length} commandes payées</div>
             </div>
             <div className="bg-white rounded p-5 shadow-sm border border-gray-100">
@@ -515,7 +551,7 @@ function ComptaView() {
                 <ShoppingCart size={18} />
                 <span className="text-sm font-medium">Commandes validées</span>
               </div>
-              <div className="text-3xl font-black text-gray-900">{paidShopOrders.length}</div>
+              <div className="text-xl sm:text-2xl lg:text-3xl font-black truncate text-gray-900">{paidShopOrders.length}</div>
               <div className="text-gray-400 text-sm mt-1">Livrées ou en cours</div>
             </div>
             <div className="bg-white rounded p-5 shadow-sm border border-gray-100">
@@ -523,7 +559,7 @@ function ComptaView() {
                 <DollarSign size={18} />
                 <span className="text-sm font-medium">Panier moyen</span>
               </div>
-              <div className="text-3xl font-black text-gray-900">
+              <div className="text-xl sm:text-2xl lg:text-3xl font-black truncate text-gray-900">
                 {paidShopOrders.length > 0 ? formatPrice(Math.round(totalShopRevenus / paidShopOrders.length)) : '0'}
               </div>
               <div className="text-gray-400 text-sm mt-1">FCFA par commande</div>
@@ -595,7 +631,7 @@ function ComptaView() {
                 <TrendingDown size={18} />
                 <span className="text-red-100 text-sm font-medium">Total Dépenses</span>
               </div>
-              <div className="text-3xl font-black relative z-10">{formatPrice(totalDepenses)}</div>
+              <div className="text-xl sm:text-2xl lg:text-3xl font-black truncate relative z-10">{formatPrice(totalDepenses)}</div>
               <div className="text-red-200 text-sm mt-1 relative z-10">FCFA &bull; {expenses.length} entrées</div>
             </div>
             <div className="bg-white rounded p-5 shadow-sm border border-gray-100">
@@ -603,7 +639,7 @@ function ComptaView() {
                 <BarChart3 size={18} />
                 <span className="text-sm font-medium">Catégories</span>
               </div>
-              <div className="text-3xl font-black text-gray-900">{expenseByCategory.length}</div>
+              <div className="text-xl sm:text-2xl lg:text-3xl font-black truncate text-gray-900">{expenseByCategory.length}</div>
               <div className="text-gray-400 text-sm mt-1">Types de dépenses</div>
             </div>
             <div className="bg-white rounded p-5 shadow-sm border border-gray-100">
@@ -611,7 +647,7 @@ function ComptaView() {
                 <DollarSign size={18} />
                 <span className="text-sm font-medium">Moyenne mensuelle</span>
               </div>
-              <div className="text-3xl font-black text-gray-900">
+              <div className="text-xl sm:text-2xl lg:text-3xl font-black truncate text-gray-900">
                 {monthlyData.length > 0 ? formatPrice(Math.round(totalDepenses / monthlyData.length)) : '0'}
               </div>
               <div className="text-gray-400 text-sm mt-1">FCFA / mois</div>
@@ -724,22 +760,22 @@ function ComptaView() {
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="relative overflow-hidden bg-linear-to-br from-primary-500 to-primary-700 rounded p-5 text-white shadow-lg">
               <div className="text-primary-200 text-xs font-semibold mb-2 uppercase tracking-wider">Scolarité</div>
-              <div className="text-2xl font-black">{formatPrice(totalRevenus)}</div>
+              <div className="text-base sm:text-xl lg:text-2xl font-black truncate">{formatPrice(totalRevenus)}</div>
               <div className="text-primary-200 text-xs mt-1">FCFA</div>
             </div>
             <div className="relative overflow-hidden bg-linear-to-br from-accent-500 to-accent-700 rounded p-5 text-white shadow-lg">
               <div className="text-accent-100 text-xs font-semibold mb-2 uppercase tracking-wider">Boutique</div>
-              <div className="text-2xl font-black">{formatPrice(totalShopRevenus)}</div>
+              <div className="text-base sm:text-xl lg:text-2xl font-black truncate">{formatPrice(totalShopRevenus)}</div>
               <div className="text-accent-100 text-xs mt-1">FCFA</div>
             </div>
             <div className="relative overflow-hidden bg-linear-to-br from-red-500 to-red-700 rounded p-5 text-white shadow-lg">
               <div className="text-red-200 text-xs font-semibold mb-2 uppercase tracking-wider">Dépenses</div>
-              <div className="text-2xl font-black">-{formatPrice(totalDepenses)}</div>
+              <div className="text-base sm:text-xl lg:text-2xl font-black truncate">-{formatPrice(totalDepenses)}</div>
               <div className="text-red-200 text-xs mt-1">FCFA</div>
             </div>
             <div className={`relative overflow-hidden bg-linear-to-br ${globalBalance >= 0 ? 'from-emerald-500 to-emerald-700' : 'from-rose-600 to-rose-800'} rounded p-5 text-white shadow-lg`}>
               <div className="text-white/70 text-xs font-semibold mb-2 uppercase tracking-wider">Résultat net</div>
-              <div className="text-2xl font-black">{globalBalance >= 0 ? '+' : ''}{formatPrice(globalBalance)}</div>
+              <div className="text-base sm:text-xl lg:text-2xl font-black truncate">{globalBalance >= 0 ? '+' : ''}{formatPrice(globalBalance)}</div>
               <div className="text-white/70 text-xs mt-1">{globalBalance >= 0 ? 'Bénéfice' : 'Déficit'}</div>
             </div>
           </div>

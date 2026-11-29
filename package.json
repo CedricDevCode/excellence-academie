@@ -4,10 +4,15 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "bash scripts/dev.sh",
+    "dev": "npm run dev:all",
     "dev:all": "concurrently \"npm run dev:client\" \"npm run dev:server\"",
     "dev:client": "vite",
     "dev:server": "tsx watch server/index.ts",
+    "typecheck": "tsc --noEmit",
+    "seed:quiz": "tsx server/seed-quiz.ts",
+    "migrate:apply": "tsx server/scripts/applyMigrations.ts",
+    "test": "vitest run",
+    "test:watch": "vitest",
     "build": "prisma generate && npx vite build && npx esbuild server/index.ts --platform=node --format=esm --bundle --outfile=dist/server.js --packages=external",
     "build:client": "npx vite build",
     "build:server": "npx esbuild server/index.ts --platform=node --format=esm --bundle --outfile=dist/server.js --packages=external",
@@ -25,6 +30,7 @@
     "@prisma/adapter-pg": "^6.19.3",
     "@prisma/client": "^6.19.3",
     "@tailwindcss/vite": "4.1.17",
+    "@tanstack/react-query": "^5.108.2",
     "@tiptap/extension-image": "^3.27.3",
     "@tiptap/pm": "^3.27.3",
     "@tiptap/react": "^3.27.3",
@@ -48,6 +54,7 @@
     "multer": "^2.5.0",
     "nodemailer": "^10.6.1",
     "pdf-lib": "^1.17.1",
+    "pdf-parse": "^1.1.4",
     "pg": "^8.23.0",
     "prisma": "^6.19.3",
     "qrcode": "^1.5.4",
@@ -65,6 +72,8 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@testing-library/jest-dom": "^6.9.1",
+    "@testing-library/react": "^16.3.3",
     "@types/bcrypt": "^6.0.0",
     "@types/cookie-parser": "^1.4.10",
     "@types/cors": "^2.8.19",
@@ -77,7 +86,9 @@
     "@types/react": "19.2.7",
     "@types/react-dom": "19.2.3",
     "concurrently": "^10.0.7",
-    "tsx": "^4.22.4"
+    "jsdom": "^25.0.1",
+    "tsx": "^4.22.4",
+    "vitest": "^2.1.9"
   },
   "overrides": {
     "deepmerge-ts": "8.0.2",

@@ -44,34 +44,34 @@ export default function ShopCheckoutCallback() {
   }, [location, isSuccess]);
 
   return (
-    <div className="min-h-screen bg-gray-50 flex items-center justify-center p-4">
-      <div className="max-w-md w-full bg-white rounded shadow-xl p-8 text-center">
+    <div data-dashboard id="main-content" className="shop-page min-h-screen bg-gray-50 flex items-center justify-center p-3 sm:p-5">
+      <div className="max-w-md w-full bg-white rounded shadow-lg p-4 sm:p-6 text-center">
         {status === 'verifying' ? (
           <div>
-            <div className="w-16 h-16 border-4 border-primary-600 border-t-transparent rounded-full animate-spin mx-auto mb-4" />
-            <h2 className="text-2xl font-bold text-[#7a4b00] mb-2">Vérification...</h2>
-            <p className="text-gray-600">Veuillez patienter pendant que nous confirmons votre paiement.</p>
+            <div className="w-12 h-12 border-4 border-primary-600 border-t-transparent rounded-full animate-spin mx-auto mb-3" />
+            <h2 className="text-lg sm:text-xl font-bold text-primary-800 mb-2">Vérification...</h2>
+            <p className="text-gray-600 text-xs sm:text-sm">Veuillez patienter pendant que nous confirmons votre paiement.</p>
           </div>
         ) : status === 'success' ? (
           <div>
-            <CheckCircle className="w-20 h-20 text-green-500 mx-auto mb-6" />
-            <h2 className="text-3xl font-bold text-[#7a4b00] mb-4">Commande Réussie !</h2>
-            <p className="text-gray-600 mb-8 text-lg">
+            <CheckCircle className="w-14 h-14 text-green-500 mx-auto mb-4" />
+            <h2 className="text-xl sm:text-2xl font-bold text-primary-800 mb-3">Commande réussie</h2>
+            <p className="text-gray-600 mb-5 text-xs sm:text-sm">
               Votre commande a été traitée avec succès. Vous recevrez un email de confirmation très bientôt.
             </p>
-            <p className="text-sm text-gray-500 mb-6">
+            <p className="text-xs text-gray-500 mb-5">
               Connectez-vous à votre espace pour suivre l'évolution de votre commande.
             </p>
-            <div className="flex flex-col gap-3">
+            <div className="flex flex-col gap-2">
               <Link
                 to="/student/login"
-                className="inline-flex items-center justify-center gap-2 w-full py-4 px-6 bg-primary-600 hover:bg-primary-700 text-white rounded font-bold transition-all"
+                className="inline-flex items-center justify-center gap-2 w-full py-2.5 px-4 bg-primary-600 hover:bg-primary-700 text-white rounded text-xs font-bold transition-colors"
               >
-                <ShoppingBag size={18} /> Suivre ma commande
+                <ShoppingBag size={16} /> Suivre ma commande
               </Link>
               <Link
                 to="/"
-                className="inline-block w-full py-4 px-6 border-2 border-[#7a4b00] text-[#7a4b00] hover:bg-[#7a4b00] hover:text-white rounded font-bold transition-all"
+                className="inline-block w-full py-2.5 px-4 border-2 border-primary-700 text-primary-700 hover:bg-primary-700 hover:text-white rounded text-xs font-bold transition-colors"
               >
                 Retour à l'accueil
               </Link>
@@ -79,21 +79,21 @@ export default function ShopCheckoutCallback() {
           </div>
         ) : (
           <div>
-            <XCircle className="w-20 h-20 text-red-500 mx-auto mb-6" />
-            <h2 className="text-3xl font-bold text-[#7a4b00] mb-4">Paiement Échoué</h2>
-            <p className="text-gray-600 mb-8 text-lg">
+            <XCircle className="w-14 h-14 text-red-500 mx-auto mb-4" />
+            <h2 className="text-xl sm:text-2xl font-bold text-primary-800 mb-3">Paiement échoué</h2>
+            <p className="text-gray-600 mb-5 text-xs sm:text-sm">
               Une erreur est survenue lors du paiement de votre commande. Veuillez réessayer.
             </p>
-            <div className="flex flex-col gap-3">
+            <div className="flex flex-col gap-2">
               <Link
                 to="/shop"
-                className="inline-block w-full py-4 px-6 bg-primary-600 hover:bg-primary-700 text-white rounded font-bold transition-all"
+                className="inline-block w-full py-2.5 px-4 bg-primary-600 hover:bg-primary-700 text-white rounded text-xs font-bold transition-colors"
               >
-                Retour à la Boutique
+                Retour à la boutique
               </Link>
               <Link
                 to="/"
-                className="inline-block w-full py-4 px-6 border-2 border-[#7a4b00] text-[#7a4b00] hover:bg-[#7a4b00] hover:text-white rounded font-bold transition-all"
+                className="inline-block w-full py-2.5 px-4 border-2 border-primary-700 text-primary-700 hover:bg-primary-700 hover:text-white rounded text-xs font-bold transition-colors"
               >
                 Retour à l'accueil
               </Link>

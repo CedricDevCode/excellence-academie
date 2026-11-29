@@ -1,8 +1,8 @@
 // Excellence Académie — Service Worker
 // Stratégie corrigée : ne JAMAIS servir un index.html ni un chunk obsolète.
 // (La v2 faisait du cache-first sur tout → "Failed to fetch dynamically imported module" après chaque déploiement)
-const CACHE_NAME = "exacademie-v3";
-const PRECACHE = ["/", "/manifest.json"];
+const CACHE_NAME = "exacademie-v4";
+const PRECACHE = ["/", "/manifest.json", "/images/logo%20exacademy.jpeg"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(

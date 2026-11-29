@@ -89,7 +89,8 @@ export default function CartDrawer() {
             animate={{ x: 0 }}
             exit={{ x: '100%' }}
             transition={{ type: 'spring', damping: 30, stiffness: 300 }}
-            className="fixed top-0 right-0 h-full w-full max-w-md bg-surface-50 z-50 shadow-2xl flex flex-col"
+            data-dashboard
+            className="shop-page fixed top-0 right-0 h-full w-full max-w-md bg-surface-50 z-50 shadow-2xl flex flex-col"
           >
             {/* Header */}
             <div className="p-4 sm:p-5 border-b border-surface-200 flex items-center justify-between bg-surface-100/70">

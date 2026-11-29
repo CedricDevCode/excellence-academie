@@ -1,12 +1,13 @@
-import { useState, useEffect, useRef } from "react";
-import { useNavigate, Link } from "react-router-dom";
-import { LogOut, Menu, X, Clock, DollarSign, Bell, User, PanelLeftClose, PanelLeftOpen, Home, Loader2, ChevronRight, ShoppingCart, Globe, BookOpen, MessageSquare } from "lucide-react";
+import { useState, useEffect } from "react";
+import { useNavigate } from "react-router-dom";
+import { LogOut, Clock, DollarSign, Bell, Loader2, ShoppingCart, BookOpen, MessageSquare, Plus } from "lucide-react";
 import { getMe, logout as apiLogout, fetchNotifications, markNotificationRead } from "../utils/api";
 import TeacherSessionsView from "../components/TeacherSessionsView";
 import TeacherSalariesView from "../components/TeacherSalariesView";
 import ShopProductsView from "../components/ShopProductsView";
 import ShopOrdersView from "../components/ShopOrdersView";
 import MessagesPanel from "../components/MessagesPanel";
+import ApexDashboardShell from "../components/dashboard/ApexDashboardShell";
 import { useToast } from "../components/Toast";
 
 const NAV_ITEMS = [
@@ -21,11 +22,7 @@ export default function SecretaryDashboard() {
   const [currentUser, setCurrentUser] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState("sessions");
-  const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => localStorage.getItem('secSidebar') === 'collapsed');
   const [secSessionsTab, setSecSessionsTab] = useState(() => localStorage.getItem('secSessionsTab') || 'sessions');
-  const [profileOpen, setProfileOpen] = useState(false);
-  const profileRef = useRef<HTMLDivElement>(null);
   const { toast } = useToast();
 
   useEffect(() => {
@@ -36,22 +33,10 @@ export default function SecretaryDashboard() {
   }, []);
 
   useEffect(() => {
-    localStorage.setItem('secSidebar', sidebarCollapsed ? 'collapsed' : '');
-  }, [sidebarCollapsed]);
-  useEffect(() => {
     localStorage.setItem('secSessionsTab', secSessionsTab);
   }, [secSessionsTab]);
 
-  useEffect(() => {
-    const handleClick = (e: MouseEvent) => {
-      if (profileRef.current && !profileRef.current.contains(e.target as Node)) setProfileOpen(false);
-    };
-    document.addEventListener('mousedown', handleClick);
-    return () => document.removeEventListener('mousedown', handleClick);
-  }, []);
-
   const handleLogout = async () => {
-    setProfileOpen(false);
     await apiLogout();
     navigate('/');
   };
@@ -91,123 +76,35 @@ export default function SecretaryDashboard() {
     }
   };
 
-  const initials = currentUser?.name?.split(' ').map((s: string) => s[0]).join('').toUpperCase() || 'S';
-
   return (
-    <div className="min-h-screen bg-gray-50 flex">
-      {/* Sidebar */}
-      <aside className={`fixed inset-y-0 left-0 z-50 bg-gradient-hero text-white transform transition-all duration-300 lg:relative lg:translate-x-0 ${sidebarOpen ? "translate-x-0" : "-translate-x-full"} ${sidebarCollapsed ? "w-16" : "w-64"}`}>
-        <div className={`flex items-center justify-between border-b border-primary-400/30 ${sidebarCollapsed ? "p-3 justify-center" : "p-5"}`}>
-          {sidebarCollapsed ? (
-            <img src="/images/logo exacademy.jpeg" alt="Logo" className="w-9 h-9 rounded-full object-cover bg-white shrink-0" />
-          ) : (
-            <div className="flex items-center gap-3">
-              <img src="/images/logo exacademy.jpeg" alt="Logo" className="w-9 h-9 rounded-full object-cover bg-white shrink-0" />
-              <span className="font-black text-sm">Secrétariat</span>
-            </div>
-          )}
-        </div>
-        <nav className={`space-y-1 ${sidebarCollapsed ? "p-2" : "p-4"}`}>
-          {NAV_ITEMS.map((item) => (
-            <button key={item.id} onClick={() => { setActiveTab(item.id); setSidebarOpen(false); }}
-              className={`w-full flex items-center gap-3 rounded-xl text-sm font-medium transition-all ${sidebarCollapsed ? "justify-center p-3" : "px-4 py-3"} ${activeTab === item.id ? "bg-white/15 text-white font-bold" : "text-amber-100 hover:bg-white/10 hover:text-white"}`}
-              title={sidebarCollapsed ? item.label : undefined}>
-              {item.icon}
-              {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
-              {!sidebarCollapsed && activeTab === item.id && <ChevronRight size={16} className="ml-auto shrink-0" />}
-            </button>
-          ))}
-          <div className={`pt-3 mt-1 border-t border-primary-400/30 space-y-0.5 ${sidebarCollapsed ? "px-0" : "px-1"}`}>
-            <button onClick={() => { setActiveTab('messages'); setSidebarOpen(false); }} title={sidebarCollapsed ? "Messages" : undefined} className={`w-full flex items-center gap-3 rounded-xl text-sm font-medium transition-all ${activeTab === 'messages' ? 'bg-white/15 text-white font-bold' : 'text-amber-100 hover:bg-white/10 hover:text-white'} ${sidebarCollapsed ? "justify-center p-3" : "px-4 py-2.5"}`} aria-current={activeTab === 'messages' ? "page" : undefined}>
-              <MessageSquare size={18} className="shrink-0" />
-              {!sidebarCollapsed && <span className="truncate">Messages</span>}
-            </button>
-            <a href="/bibliotheque" title={sidebarCollapsed ? "Bibliothèque" : undefined} className={`w-full flex items-center gap-3 rounded-xl text-sm font-medium text-amber-100 hover:bg-white/10 hover:text-white transition-all ${sidebarCollapsed ? "justify-center p-3" : "px-4 py-2.5"}`}>
-              <BookOpen size={18} className="shrink-0" />
-              {!sidebarCollapsed && <span className="truncate">Bibliothèque</span>}
-            </a>
-          </div>
-        </nav>
-        <div className={`absolute bottom-0 left-0 right-0 border-t border-primary-400/30 ${sidebarCollapsed ? "p-2" : "p-4"} space-y-1`}>
-          <Link
-            to="/"
-            className={`w-full flex items-center gap-3 text-primary-200 hover:text-white text-sm rounded hover:bg-white/10 transition-all ${sidebarCollapsed ? "justify-center p-3" : "px-4 py-2.5"} font-semibold`}
-            title="Aller sur la page d'accueil sans se déconnecter"
-          >
-            <Globe size={18} className="text-accent-300 shrink-0" />
-            {!sidebarCollapsed && <span>Voir le site</span>}
-          </Link>
-          <button onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
-            className={`w-full flex items-center gap-3 text-primary-200 hover:text-white text-sm rounded hover:bg-white/10 transition-all ${sidebarCollapsed ? "justify-center p-3" : "px-4 py-2.5"}`}
-            title={sidebarCollapsed ? "Agrandir" : "Réduire"}>
-            {sidebarCollapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
-            {!sidebarCollapsed && <span>Réduire</span>}
+    <ApexDashboardShell
+      title="Secrétariat"
+      subtitle={`Excellence Académie • ${new Date().toLocaleDateString("fr-FR", { month: "long", year: "numeric" })}`}
+      section="Secrétariat"
+      user={currentUser}
+      navGroups={[{ category: "Administration", items: NAV_ITEMS }]}
+      activeId={activeTab}
+      onSelect={setActiveTab}
+      onLogout={handleLogout}
+      primaryAction={{ label: "Nouvelle vente", onClick: () => setActiveTab('shop_products'), icon: <Plus size={14} /> }}
+      extraNav={(
+        <div className="space-y-0.5">
+          <button type="button" onClick={() => setActiveTab('messages')} aria-current={activeTab === 'messages' ? 'page' : undefined} className={`flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-all ${activeTab === 'messages' ? 'bg-sidebar-accent text-sidebar-primary' : 'text-sidebar-foreground/70 hover:bg-sidebar-accent/50 hover:text-sidebar-foreground'}`}>
+            <MessageSquare size={18} /> <span className="flex-1 text-start">Messages</span>
           </button>
-          <button onClick={handleLogout}
-            className={`w-full flex items-center gap-3 text-primary-200 hover:text-white text-sm rounded hover:bg-white/10 transition-all ${sidebarCollapsed ? "justify-center p-3" : "px-4 py-2.5"}`}
-            title="Déconnexion">
-            <LogOut size={18} />
-            {!sidebarCollapsed && <span>Déconnexion</span>}
-          </button>
+          <a href="/bibliotheque" className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-sidebar-foreground/70 hover:bg-sidebar-accent/50 hover:text-sidebar-foreground">
+            <BookOpen size={18} /> <span className="flex-1 text-start">Bibliothèque</span>
+          </a>
         </div>
-      </aside>
-
-      {/* Overlay mobile */}
-      {sidebarOpen && <div className="fixed inset-0 bg-black/50 z-40 lg:hidden" onClick={() => setSidebarOpen(false)} />}
-
-      {/* Main content */}
-      <div className="flex-1 flex flex-col min-h-screen">
-        {/* Topbar */}
-        <header className="bg-white border-b border-gray-200 px-4 lg:px-6 py-3 flex items-center justify-between sticky top-0 z-30">
-          <div className="flex items-center gap-3">
-            <button onClick={() => setSidebarOpen(true)} className="lg:hidden text-gray-600"><Menu size={20} /></button>
-            <h1 className="font-black text-gray-900 text-sm lg:text-base">Secrétariat - Excellence Académie</h1>
-          </div>
-          <div className="flex items-center gap-4">
-            <Link
-              to="/"
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-gray-200 text-gray-700 hover:text-primary-700 hover:bg-gray-50 text-xs font-bold transition-all shadow-2xs"
-              title="Accéder à la page d'accueil sans se déconnecter"
-            >
-              <Globe size={14} className="text-primary-600" />
-              <span className="hidden sm:inline">Voir le site public</span>
-            </Link>
-            <div className="relative" ref={profileRef}>
-              <button onClick={(e) => { e.stopPropagation(); setProfileOpen(!profileOpen); }}
-                className="w-9 h-9 rounded-full flex items-center justify-center text-white font-black text-xs hover:opacity-90 transition-opacity cursor-pointer overflow-hidden">
-                {currentUser?.image ? (
-                  <img src={currentUser.image} alt="" className="w-full h-full object-cover" />
-                ) : (
-                  <div className="w-full h-full bg-[#c97e00] flex items-center justify-center">{initials}</div>
-                )}
-              </button>
-              {profileOpen && (
-                <div className="absolute right-0 mt-2 w-56 bg-white rounded shadow-xl border border-gray-100 z-50 overflow-hidden">
-                  <div className="p-4 border-b border-gray-100">
-                    <div className="font-bold text-gray-900 text-sm truncate">{currentUser?.name || 'Secrétaire'}</div>
-                    <div className="text-gray-400 text-xs truncate">{currentUser?.email || ''}</div>
-                  </div>
-                  <div className="p-2">
-                    <button onClick={handleLogout}
-                      className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-red-600 hover:bg-red-50 transition-colors">
-                      <LogOut size={16} /> Déconnexion
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-        </header>
-
-        {/* Content */}
-        <main className="flex-1 p-4 lg:p-6 overflow-auto">
-          <div className="bg-linear-to-r from-[#c97e00] to-[#6b4500] rounded p-6 text-white mb-6">
-            <h2 className="font-black text-xl mb-1">Bon retour parmi nous, {currentUser?.name?.split(" ")[0] || "Secrétaire"} !</h2>
-          </div>
-          {renderContent()}
-        </main>
-      </div>
-    </div>
+      )}
+      welcome={(
+        <div className="mb-6 rounded-lg bg-gradient-accent p-6 text-accent-foreground">
+          <h2 className="font-display text-xl font-bold">Bon retour parmi nous, {currentUser?.name?.split(" ")[0] || "Secrétaire"} !</h2>
+        </div>
+      )}
+    >
+      {renderContent()}
+    </ApexDashboardShell>
   );
 }
 

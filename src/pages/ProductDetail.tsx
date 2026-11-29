@@ -6,6 +6,7 @@ import { addProductToCart, readCart, writeCart, type CartItem } from '../utils/c
 import { openCartDrawer } from '../components/CartDrawer';
 import type { Product } from './Shop';
 import SEOHead from '../components/SEOHead';
+import { Button, Container } from '@/components/ui';
 
 const TYPE_LABELS: Record<string, string> = {
   DOCUMENT: 'Document',
@@ -113,7 +114,7 @@ export default function ProductDetail() {
   const productImage = imgs[0] || '/og-image.png';
 
   return (
-    <div className="min-h-screen bg-surface-50 pb-12 animate-fadeIn">
+    <div data-dashboard id="main-content" className="shop-page min-h-screen bg-surface-50 p-3 pb-8 sm:p-5 animate-fadeIn">
       <SEOHead
         title={product.title}
         description={seoDescription}
@@ -147,20 +148,20 @@ export default function ProductDetail() {
             : {}),
         }}
       />
-      <div className="pt-6">
+      <div className="pt-2">
       {/* Back link */}
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 mb-4">
+      <div className="max-w-6xl mx-auto mb-4">
         <Link to="/shop" className="inline-flex items-center gap-1.5 text-sm font-medium text-primary-700 hover:text-primary-800 transition-colors">
           <ChevronLeft size={16} /> Retour à la boutique
         </Link>
       </div>
 
       {/* Product Detail */}
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div className="max-w-6xl mx-auto">
         <div className="bg-white rounded shadow-sm border border-gray-100 overflow-hidden">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-0">
               {/* Left: Images */}
-              <div className="bg-gray-50 p-6 md:p-10">
+              <div className="bg-gray-50 p-3 sm:p-5">
                 <div className="aspect-square rounded overflow-hidden bg-white mb-4 flex items-center justify-center shadow-sm border border-gray-100">
                   {imgs[selectedImageIdx] ? (
                     <img src={imgs[selectedImageIdx]} alt={product.title} loading="eager" decoding="async" className="w-full h-full object-contain p-6" />
@@ -181,7 +182,7 @@ export default function ProductDetail() {
               </div>
 
               {/* Right: Details */}
-              <div className="p-6 md:p-10 flex flex-col">
+              <div className="p-3 sm:p-5 flex flex-col">
                 {/* Breadcrumb */}
                 <div className="text-xs text-gray-400 mb-4 flex items-center gap-1.5 flex-wrap">
                   <Link to="/" className="hover:text-primary-600">Accueil</Link>
@@ -192,7 +193,7 @@ export default function ProductDetail() {
                 </div>
 
                 {/* Title */}
-                <h1 className="text-xl md:text-2xl font-bold text-gray-900 leading-snug mb-3">
+                <h1 className="text-lg sm:text-xl font-bold text-gray-900 leading-snug mb-2">
                   {product.title}
                 </h1>
 
@@ -209,14 +210,14 @@ export default function ProductDetail() {
                 </div>
 
                 {/* Price */}
-                <div className="bg-primary-50 rounded p-5 mb-5">
-                  <div className="flex items-baseline gap-3 flex-wrap">
-                    <div className="text-3xl md:text-4xl font-black text-primary-600">
-                      {product.price.toLocaleString()} <span className="text-base font-normal">FCFA</span>
+                <div className="bg-primary-50 rounded p-3 sm:p-4 mb-4">
+                  <div className="flex items-baseline gap-2 flex-wrap">
+                    <div className="text-2xl sm:text-3xl font-bold text-primary-600">
+                      {product.price.toLocaleString()} <span className="text-xs sm:text-sm font-normal">FCFA</span>
                     </div>
                     {product.originalPrice != null && product.originalPrice > product.price && (
                       <>
-                        <span className="text-lg text-gray-400 line-through">
+                        <span className="text-sm text-gray-400 line-through">
                           {product.originalPrice.toLocaleString()} FCFA
                         </span>
                         <span className="text-sm font-bold text-red-500 bg-red-50 px-2 py-0.5 rounded">
@@ -253,12 +254,9 @@ export default function ProductDetail() {
                 </div>
 
                 {/* Add to cart */}
-                <button
-                  onClick={addToCart}
-                  className="w-full py-4 bg-accent-500 text-white font-bold text-base rounded hover:bg-accent-600 transition-colors shadow-lg shadow-accent-200 flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  <ShoppingCart size={20} /> Ajouter au panier
-                </button>
+                <Button variant="accent" size="sm" icon={<ShoppingCart size={16} />} onClick={addToCart} className="w-full">
+                  Ajouter au panier
+                </Button>
 
                 {/* Toast confirmation */}
                 <div
@@ -309,10 +307,10 @@ export default function ProductDetail() {
       </div>
 
       {/* Reviews Section */}
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 mt-10">
-        <div className="bg-white rounded border border-gray-100 shadow-sm p-6 sm:p-8">
-          <div className="flex items-center justify-between mb-6">
-            <h2 className="text-lg font-black text-primary-800">Commentaires clients vérifiés</h2>
+      <div className="max-w-6xl mx-auto mt-10">
+        <div className="bg-white rounded border border-gray-100 shadow-sm p-3 sm:p-5">
+          <div className="flex items-center justify-between mb-4">
+            <h2 className="font-bold text-primary-800">Commentaires clients vérifiés</h2>
             {reviewCount > 0 && (
               <div className="flex items-center gap-1.5">
                 <div className="flex items-center gap-0.5">
@@ -356,17 +354,17 @@ export default function ProductDetail() {
 
       {/* Related Products */}
       {relatedProducts.length > 0 && (
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 mt-10">
+        <div className="max-w-6xl mx-auto mt-10">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-6">
             <div>
-<h2 className="text-xl font-black text-primary-800">Les clients ayant consulté cet article ont également regardé</h2>
-              <p className="text-sm text-gray-500 mt-1">Découvrez d'autres produits qui pourraient vous plaire.</p>
+<h2 className="text-base sm:text-lg font-bold text-primary-800">Produits similaires</h2>
+              <p className="text-xs text-gray-500 mt-1">Découvrez d'autres produits qui pourraient vous plaire.</p>
             </div>
             <Link to="/shop" className="text-sm font-semibold text-primary-600 hover:text-primary-700 flex items-center gap-1">
               Voir tout <ChevronRight size={16} />
             </Link>
           </div>
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 sm:gap-2.5">
             {relatedProducts.map((rp) => {
               const img = (() => {
                 if (!rp.imageUrl) return '';
@@ -374,7 +372,7 @@ export default function ProductDetail() {
                 catch { return rp.imageUrl; }
               })();
               return (
-                <Link key={rp.id} to={`/shop/product/${rp.id}`} className="bg-white rounded border border-gray-100 p-4 hover:shadow-md transition-shadow group">
+                <Link key={rp.id} to={`/shop/product/${rp.id}`} className="bg-white rounded border border-gray-100 p-2.5 hover:shadow-md transition-shadow group">
                   <div className="aspect-square rounded-lg bg-gray-50 mb-3 flex items-center justify-center overflow-hidden">
                     {img ? (
                       <img src={img} alt={rp.title} loading="lazy" decoding="async" className="w-full h-full object-contain p-3 group-hover:scale-105 transition-transform" />

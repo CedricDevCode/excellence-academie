@@ -81,15 +81,15 @@ export default function MyOrders() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-        <div className="w-10 h-10 border-4 border-primary-600 border-t-transparent rounded-full animate-spin" />
+      <div data-dashboard id="main-content" className="shop-page min-h-screen bg-gray-50 flex items-center justify-center">
+        <div className="w-8 h-8 border-4 border-primary-600 border-t-transparent rounded-full animate-spin" />
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 py-6">
+    <div data-dashboard id="main-content" className="shop-page min-h-screen bg-gray-50 p-3 pb-8 sm:p-5">
+      <div className="max-w-5xl mx-auto">
         <div className="flex items-center gap-2 text-xs text-gray-400 mb-4">
           <Link to="/" className="hover:text-primary-600">Accueil</Link>
           <span>/</span>
@@ -98,7 +98,7 @@ export default function MyOrders() {
 
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
           <div>
-            <h1 className="text-2xl font-black text-[#7a4b00]">Mes commandes</h1>
+            <h1 className="text-xl sm:text-2xl font-bold text-primary-800">Mes commandes</h1>
             <p className="text-sm text-gray-500">{orders.length} commande{orders.length > 1 ? 's' : ''}</p>
           </div>
           <div className="flex gap-2 flex-wrap">
@@ -195,7 +195,7 @@ export default function MyOrders() {
       {/* Review Modal */}
       {reviewModal && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/40 animate-fadeIn modal-overlay" onClick={() => !submittingReview && setReviewModal(null)}>
-          <div className="bg-white rounded shadow-2xl border border-gray-100 p-6 w-full max-w-sm mx-4 modal-content" onClick={e => e.stopPropagation()}>
+          <div className="bg-white rounded shadow-xl border border-gray-100 p-4 sm:p-5 w-full max-w-sm mx-3 modal-content" onClick={e => e.stopPropagation()}>
             <div className="flex items-center justify-between mb-4">
               <h3 className="font-bold text-gray-900">Noter ce produit</h3>
               <button onClick={() => setReviewModal(null)} className="text-gray-400 hover:text-gray-600 cursor-pointer" aria-label="Fermer">
@@ -208,7 +208,7 @@ export default function MyOrders() {
                 <button key={i} type="button" onClick={() => setReviewRating(i)}
                   aria-label={`${i} étoile${i > 1 ? 's' : ''}`}
                   className={`p-1 transition-all cursor-pointer ${i <= reviewRating ? 'scale-110' : ''}`}>
-                  <Star size={28} className={i <= reviewRating ? 'fill-yellow-400 text-yellow-400' : 'text-gray-200'} />
+                  <Star size={22} className={i <= reviewRating ? 'fill-yellow-400 text-yellow-400' : 'text-gray-200'} />
                 </button>
               ))}
             </div>
@@ -217,7 +217,7 @@ export default function MyOrders() {
               className="w-full px-4 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/30 focus:border-primary-600 resize-none mb-4" rows={3} />
             {error && <p className="text-xs text-red-500 mb-3">{error}</p>}
             <button onClick={submitReview} disabled={submittingReview || reviewRating < 1}
-              className="w-full py-3 bg-primary-600 text-white font-bold rounded hover:bg-primary-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer flex items-center justify-center gap-2">
+              className="w-full py-2.5 bg-primary-600 text-white text-xs font-bold rounded hover:bg-primary-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer flex items-center justify-center gap-2">
               {submittingReview ? <Loader2 size={18} className="animate-spin" /> : <Star size={16} />}
               {submittingReview ? 'Envoi...' : 'Envoyer mon avis'}
             </button>

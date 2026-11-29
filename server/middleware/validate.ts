@@ -62,6 +62,80 @@ export const updateEvaluationSchema = z.object({
   comments: z.string().max(2000).optional(),
 });
 
+// ─── Quiz / Évaluation Schemas ────────────────────────────────────────────────
+
+const quizQuestionSchema = z.object({
+  id: z.string().optional(),
+  type: z.enum(['QCM_UNIQUE', 'QCM_MULTIPLE', 'VRAI_FAUX', 'PROBLEME']).default('QCM_UNIQUE'),
+  enonce: z.string().min(1, 'Énoncé requis').max(2000),
+  donnees: z.string().max(4000).optional(),
+  travailAttendu: z.string().max(4000).optional(),
+  reponseAttendue: z.string().max(4000).optional(),
+  explication: z.string().max(2000).optional(),
+  points: z.number().min(0.5).max(100).default(1),
+  ordre: z.number().int().min(0).optional(),
+  options: z.array(z.object({
+    id: z.string().optional(),
+    texte: z.string().min(1).max(500),
+    estCorrecte: z.boolean().default(false),
+    ordre: z.number().int().min(0).optional(),
+  })).max(6, '6 options maximum').optional(),
+}).superRefine((value, ctx) => {
+  if (value.type === 'PROBLEME') {
+    if (!value.reponseAttendue?.trim()) {
+      ctx.addIssue({ code: 'custom', message: 'Réponse attendue requise', path: ['reponseAttendue'] });
+    }
+    return;
+  }
+  if ((value.options || []).length < 2) {
+    ctx.addIssue({ code: 'custom', message: 'Au moins 2 options', path: ['options'] });
+  }
+});
+
+const quizBaseSchema = z.object({
+  courseId: z.string().uuid('Formation invalide'),
+  titre: z.string().min(1, 'Titre requis').max(200),
+  description: z.string().max(2000).optional(),
+  instructions: z.string().max(4000).optional(),
+  dureeMinutes: z.number().int().min(1).max(600).default(30),
+  dateDebut: z.string().datetime({ offset: true }).or(z.string().min(10)),
+  dateFin: z.string().datetime({ offset: true }).or(z.string().min(10)),
+  notePassage: z.number().min(0).max(20).default(10),
+  tentativesMax: z.number().int().min(1).max(20).default(1),
+  melangerQuestions: z.boolean().default(false),
+  melangerOptions: z.boolean().default(false),
+  afficherCorrection: z.enum(['JAMAIS', 'APRES_SOUMISSION', 'APRES_DATE_FIN', 'APRES_DELAI']).default('APRES_SOUMISSION'),
+  correctionDelayMinutes: z.number().int().min(0).max(10080).default(0),
+  statut: z.enum(['BROUILLON', 'PUBLIE']).default('BROUILLON'),
+  questions: z.array(quizQuestionSchema).min(1, 'Au moins une question'),
+});
+
+export const createQuizSchema = quizBaseSchema
+  .refine((data) => new Date(data.dateFin) > new Date(data.dateDebut), {
+    message: 'La date de fin doit être postérieure à la date de début',
+    path: ['dateFin'],
+  })
+  .refine((data) => data.afficherCorrection !== 'APRES_DELAI' || data.correctionDelayMinutes > 0, {
+    message: 'Choisissez un délai supérieur à zéro',
+    path: ['correctionDelayMinutes'],
+  });
+
+export const updateQuizSchema = quizBaseSchema.partial().extend({
+  questions: z.array(quizQuestionSchema).optional(),
+});
+
+export const saveAnswerSchema = z.object({
+  questionId: z.string().uuid(),
+  optionIds: z.array(z.string().uuid()).max(6).optional(),
+  reponseTexte: z.string().max(5000).optional(),
+}).refine((data) => (data.optionIds?.length || 0) > 0 || !!data.reponseTexte?.trim(), {
+  message: 'Réponse requise',
+});
+
+export const submitQuizSchema = z.object({
+  auto: z.boolean().optional(),
+});
+
 // ─── Session Schemas ─────────────────────────────────────────────────────────
 
 export const createSessionSchema = z.object({

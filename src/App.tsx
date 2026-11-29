@@ -11,7 +11,10 @@ import { ToastProvider } from "./components/Toast";
 import PwaInstallBanner from "./components/PwaInstallBanner";
 import PushAutoSubscribe from "./components/PushAutoSubscribe";
 import { CookieProvider } from "./components/CookieConsent";
+import { PreferencesProvider } from "./context/PreferencesContext";
+import { QueryProvider } from "./providers/QueryProvider";
 import { trackPageview } from "./utils/analytics";
+import { sendHeartbeat } from "./utils/api";
 
 const LandingPage = lazy(() => import("./pages/LandingPage"));
 const StudentLogin = lazy(() => import("./pages/StudentLogin"));
@@ -74,6 +77,32 @@ function AnalyticsTracker() {
     const timer = window.setTimeout(() => trackPageview(`${pathname}${search}`), 300);
     return () => window.clearTimeout(timer);
   }, [pathname, search]);
+  return null;
+}
+
+function PresenceHeartbeat() {
+  useEffect(() => {
+    const ping = () => {
+      try {
+        if (!localStorage.getItem('user')) return;
+      } catch {
+        return;
+      }
+      void sendHeartbeat();
+    };
+
+    ping();
+    const interval = window.setInterval(ping, 30_000);
+    const onVisible = () => { if (document.visibilityState === 'visible') ping(); };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('online', ping);
+
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('online', ping);
+    };
+  }, []);
   return null;
 }
 
@@ -218,15 +247,20 @@ export default function App() {
     <BrowserRouter>
       <ScrollToTop />
       <AnalyticsTracker />
+      <PresenceHeartbeat />
       <RouteMeta />
-      <CookieProvider>
-        <ToastProvider>
-          <AppRoutes />
-          <CartDrawer />
-          <PwaInstallBanner />
-          <PushAutoSubscribe />
-        </ToastProvider>
-      </CookieProvider>
+      <PreferencesProvider>
+        <QueryProvider>
+          <CookieProvider>
+            <ToastProvider>
+              <AppRoutes />
+              <CartDrawer />
+              <PwaInstallBanner />
+              <PushAutoSubscribe />
+            </ToastProvider>
+          </CookieProvider>
+        </QueryProvider>
+      </PreferencesProvider>
     </BrowserRouter>
   );
 }

@@ -1,14 +1,16 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import {
   Home, Eye, LayoutGrid, BarChart3, Phone, Loader2, Save,
   RotateCcw, CheckCircle, X, Plus, GraduationCap, BookOpen,
-  List, Settings2, Grip
+  List, Settings2, Grip, Image as ImageIcon, UploadCloud
 } from "lucide-react";
-import { fetchSiteConfigAdmin, updateSiteConfig } from "../../utils/api";
+import { fetchSiteConfigAdmin, updateSiteConfig, uploadSiteLogo } from "../../utils/api";
+import { usePreferences } from "../../context/PreferencesContext";
 import { DEFAULT_SITE_CONFIG, mergeSiteConfig } from "../../constants/siteConfig";
 import { useToast } from "../Toast";
 
 const TABS = [
+  { id: 'general',    label: 'Général',        icon: <Settings2 size={15} /> },
   { id: 'hero',       label: 'Accueil',        icon: <Home size={15} /> },
   { id: 'visibility', label: 'Visibilité',      icon: <Eye size={15} /> },
   { id: 'sections',   label: 'Titres & Textes', icon: <LayoutGrid size={15} /> },
@@ -115,6 +117,9 @@ export default function SiteConfigView({ initialTab }: SiteConfigViewProps = {})
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [dirty, setDirty] = useState(false);
+  const [uploadingLogo, setUploadingLogo] = useState(false);
+  const logoInputRef = useRef<HTMLInputElement>(null);
+  const { setSiteLogo } = usePreferences();
   const { toast } = useToast();
 
   useEffect(() => {
@@ -149,6 +154,23 @@ export default function SiteConfigView({ initialTab }: SiteConfigViewProps = {})
       toast('error', err?.message || 'Erreur lors de l\'enregistrement');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleLogoUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    setUploadingLogo(true);
+    try {
+      const { url } = await uploadSiteLogo(file);
+      patch({ branding: { logo: url } } as any);
+      setSiteLogo(url);
+      toast('success', '✅ Logo importé. Enregistrez pour l’appliquer partout.');
+    } catch (err: any) {
+      toast('error', err?.message || 'Erreur lors de l’import du logo');
+    } finally {
+      setUploadingLogo(false);
+      if (logoInputRef.current) logoInputRef.current.value = '';
     }
   };
 
@@ -200,12 +222,67 @@ export default function SiteConfigView({ initialTab }: SiteConfigViewProps = {})
             className={`flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-semibold whitespace-nowrap transition-all ${tab === t.id ? 'bg-primary-600 text-white shadow-md' : 'text-gray-500 hover:text-gray-700 hover:bg-gray-50'}`}
           >
             {t.icon} {t.label}
-            {dirty && ['hero', 'cta', 'stats'].includes(t.id) && (
+            {dirty && ['general', 'hero', 'cta', 'stats'].includes(t.id) && (
               <span className="w-1.5 h-1.5 rounded-full bg-amber-400 ml-0.5" />
             )}
           </button>
         ))}
       </div>
+
+      {/* ═══ GÉNÉRAL ═══ */}
+      {tab === 'general' && (
+        <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-5 space-y-5">
+          <div>
+            <h3 className="font-bold text-gray-900">Identité visuelle</h3>
+            <p className="text-xs text-gray-400 mt-0.5">Le logo est utilisé dans le tableau de bord et sur le site public.</p>
+          </div>
+          <div className="flex flex-col sm:flex-row items-center gap-5 rounded-lg border border-gray-100 bg-gray-50/60 p-5">
+            <div className="h-20 w-20 shrink-0 overflow-hidden rounded-xl bg-white shadow-sm border border-gray-200 flex items-center justify-center">
+              <img
+                src={config.branding?.logo || '/images/logo%20exacademy.jpeg'}
+                alt="Logo actuel"
+                className="h-full w-full object-cover"
+                onError={(e) => { (e.currentTarget as HTMLImageElement).src = '/images/logo%20exacademy.jpeg'; }}
+              />
+            </div>
+            <div className="flex-1 text-center sm:text-start">
+              <p className="text-sm font-semibold text-gray-800">Logo de l’établissement</p>
+              <p className="text-xs text-gray-400 mt-1">Format recommandé : PNG ou JPG carré, fond transparent de préférence.</p>
+              <input
+                ref={logoInputRef}
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={handleLogoUpload}
+              />
+              <button
+                type="button"
+                onClick={() => logoInputRef.current?.click()}
+                disabled={uploadingLogo}
+                className="mt-3 inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-primary-600 text-white text-sm font-semibold hover:bg-primary-700 disabled:opacity-50 transition-colors"
+              >
+                {uploadingLogo ? <Loader2 size={15} className="animate-spin" /> : <UploadCloud size={15} />}
+                {uploadingLogo ? 'Import…' : 'Importer un logo'}
+              </button>
+            </div>
+          </div>
+          <div>
+            <label className="block text-xs font-bold text-gray-600 mb-1.5 uppercase tracking-wide">URL du logo</label>
+            <input
+              type="text"
+              className={inputCls}
+              value={config.branding?.logo || ''}
+              onChange={(v) => {
+                const url = v.target.value;
+                patch({ branding: { logo: url } } as any);
+                if (url.trim()) setSiteLogo(url);
+              }}
+              placeholder="/uploads/branding/logo-....png"
+            />
+            <p className="text-xs text-gray-400 mt-1">Vous pouvez aussi coller directement l’URL d’une image.</p>
+          </div>
+        </div>
+      )}
 
       {/* ═══ HERO ═══ */}
       {tab === 'hero' && (

@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { Loader2 } from "lucide-react";
 import { subscribeBlogAlerts } from "../utils/api";
 import { useCookies } from "./CookieConsent";
+import { usePreferences } from "../context/PreferencesContext";
 
 type Status = "idle" | "loading" | "success" | "error";
 
@@ -10,6 +11,7 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 export default function Footer() {
   const cookies = useCookies();
+  const { siteLogo } = usePreferences();
   const [email, setEmail] = useState("");
   const [website, setWebsite] = useState(""); // honeypot
   const [startedAt] = useState(() => Date.now());
@@ -49,7 +51,7 @@ export default function Footer() {
           <div className="col-span-2 sm:col-span-3 lg:col-span-1 mb-2 lg:mb-0">
             <Link to="/" className="flex items-center gap-2 mb-4">
               <img
-                src="/images/logo%20exacademy.jpeg"
+                src={siteLogo}
                 alt="Logo Excellence Académie"
                 width={36}
                 height={36}

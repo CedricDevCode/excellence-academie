@@ -126,7 +126,10 @@ export const getDashboardStats = async (req: Request, res: Response) => {
     const recentPayments = await prisma.payment.findMany({
       take: 5,
       orderBy: { createdAt: 'desc' },
-      include: { user: { select: { name: true, email: true } } },
+      include: {
+        user: { select: { name: true, email: true, matricule: true } },
+        course: { select: { title: true } },
+      },
     });
 
     res.json({

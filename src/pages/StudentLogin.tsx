@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Eye, EyeOff, GraduationCap, ArrowLeft, Lock, User, AlertCircle, Loader2, ShieldCheck } from "lucide-react";
 import { motion } from "framer-motion";
 import SEOHead from '../components/SEOHead';
+import { usePreferences } from '../context/PreferencesContext';
 
 const API_URL = (import.meta as any).env?.VITE_API_URL || '/api';
 
@@ -11,6 +12,7 @@ function validateEmail(email: string) {
 }
 
 export default function StudentLogin() {
+  const { siteLogo } = usePreferences();
   const [showPass, setShowPass] = useState(false);
   const [form, setForm] = useState({ email: "", password: "", role: "student" });
   const [errors, setErrors] = useState<{ email?: string; password?: string }>({});
@@ -99,7 +101,7 @@ export default function StudentLogin() {
           className="bg-white rounded shadow-xl border border-surface-100 p-8"
         >
           <div className="flex items-center gap-3 mb-8">
-            <img src="/images/logo%20exacademy.jpeg" alt="Excellence Académie" className="w-12 h-12 rounded-full object-cover ring-2 ring-primary-100" />
+            <img src={siteLogo} alt="Excellence Académie" className="w-12 h-12 rounded-full object-cover ring-2 ring-primary-100" />
             <div>
               <h1 className="text-xl font-black text-surface-900">Connexion</h1>
               <p className="text-surface-500 text-sm">Excellence Académie – Espace personnel</p>
