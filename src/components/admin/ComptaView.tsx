@@ -43,8 +43,18 @@ import {
 import { useToast } from "../Toast";
 import LoadingSpinner from "./LoadingSpinner";
 import { formatPrice, EXPENSE_CATEGORIES } from "./helpers";
-import { generatePaymentsReport } from "../../utils/pdf";
+import { generatePaymentsReport, generateAccountingReport } from "../../utils/pdf";
 import TeacherSalariesView from "../TeacherSalariesView";
+
+function paymentTypeOf(payment: any) {
+  const value = String(payment?.type || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase();
+  if (value === 'REGISTRATION' || value === 'INSCRIPTION') return 'INSCRIPTION';
+  if (value === 'MONTHLY' || value === 'MENSUALITE') return 'MENSUALITE';
+  return 'PAIEMENT';
+}
 
 function ComptaView() {
   const [comptaTab, setComptaTab] = useState(() => localStorage.getItem('adminComptaTab') || 'scolarite');
@@ -66,6 +76,7 @@ function ComptaView() {
   const [scolariteTypeFilter, setScolariteTypeFilter] = useState('');
   const [scolariteCityFilter, setScolariteCityFilter] = useState('');
   const [scolariteFormuleFilter, setScolariteFormuleFilter] = useState('');
+  const [scolaritePaysFilter, setScolaritePaysFilter] = useState('');
 
   // Depenses filters
   const [depenseCityFilter, setDepenseCityFilter] = useState('');
@@ -161,21 +172,25 @@ function ComptaView() {
     const periodLabel = startDate || endDate
       ? `${startDate || 'Début'} au ${endDate || "Aujourd'hui"}`
       : 'Toutes les dates';
-    const title = `Bilan financier — ${periodLabel}`;
+    const filters = [
+      scolariteTypeFilter && `Type: ${scolariteTypeFilter === 'MENSUALITE' ? 'Mensualité' : 'Inscription'}`,
+      scolariteCityFilter && `Ville: ${scolariteCityFilter}`,
+      scolaritePaysFilter && `Pays: ${scolaritePaysFilter}`,
+      scolariteFormuleFilter && `Formule: ${scolariteFormuleFilter}`,
+    ].filter(Boolean).join(' • ') || 'Aucun';
     const filename = `bilan-${startDate || 'debut'}-${endDate || 'aujourdhui'}.pdf`;
-    const data = dateFilteredPaidPayments.map((p: any) => ({
-      id: p.id,
-      userName: p.user?.name || '—',
-      type: p.type || 'PAIEMENT',
-      amount: Number(p.amount),
-      createdAt: p.createdAt,
-      course: p.course?.title || '',
-      ville: p.user?.ville || '',
-      receiptNumber: p.receiptNumber || '',
-      discountAmount: p.discountAmount || 0,
-      discountNote: p.discountNote || '',
-    }));
-    generatePaymentsReport(data as any[], title, filename);
+    const inscriptionTotal = scolariteInscriptions.reduce((a: number, p: any) => a + Number(p.amount), 0);
+    const monthlyTotal = scolariteMensualites.reduce((a: number, p: any) => a + Number(p.amount), 0);
+    generateAccountingReport({
+      period: periodLabel,
+      filters,
+      inscriptions: inscriptionTotal,
+      mensualites: monthlyTotal,
+      shop: dateFilteredShopOrders.reduce((a: number, o: any) => a + Number(o.totalAmount), 0),
+      expenses: filteredExpenses.reduce((a: number, e: any) => a + Number(e.amount), 0),
+      payments: filteredScolaritePayments,
+      expenseRows: filteredExpenses,
+    }, filename);
     toast('success', 'Bilan téléchargé');
   };
 
@@ -224,8 +239,9 @@ function ComptaView() {
   // Scolarite: enriched with type/formule, apply all filters
   const filteredScolaritePayments = useMemo(() => {
     return dateFilteredPaidPayments.filter((p: any) => {
-      if (scolariteTypeFilter && p.type !== scolariteTypeFilter) return false;
+      if (scolariteTypeFilter && paymentTypeOf(p) !== scolariteTypeFilter) return false;
       if (scolariteCityFilter && (p.user?.ville || '') !== scolariteCityFilter) return false;
+      if (scolaritePaysFilter && (p.user?.pays || '') !== scolaritePaysFilter) return false;
       if (scolariteFormuleFilter) {
         if (scolariteFormuleFilter === 'particulier' && !p.coursParticuliers) return false;
         if (scolariteFormuleFilter === 'presentiel' && (p.coursParticuliers || p.formule !== 'presentiel')) return false;
@@ -234,10 +250,10 @@ function ComptaView() {
       }
       return true;
     });
-  }, [dateFilteredPaidPayments, scolariteTypeFilter, scolariteCityFilter, scolariteFormuleFilter]);
+  }, [dateFilteredPaidPayments, scolariteTypeFilter, scolariteCityFilter, scolaritePaysFilter, scolariteFormuleFilter]);
 
-  const scolariteInscriptions = useMemo(() => filteredScolaritePayments.filter((p: any) => p.type === 'INSCRIPTION'), [filteredScolaritePayments]);
-  const scolariteMensualites = useMemo(() => filteredScolaritePayments.filter((p: any) => p.type === 'MENSUALITE'), [filteredScolaritePayments]);
+  const scolariteInscriptions = useMemo(() => filteredScolaritePayments.filter((p: any) => paymentTypeOf(p) === 'INSCRIPTION'), [filteredScolaritePayments]);
+  const scolariteMensualites = useMemo(() => filteredScolaritePayments.filter((p: any) => paymentTypeOf(p) === 'MENSUALITE'), [filteredScolaritePayments]);
 
   const groupedScolarite = useMemo(() => {
     const map = new Map<string, any>();
@@ -246,7 +262,7 @@ function ComptaView() {
       const key = `${p.userId || p.user?.id || p.user?.email || 'x'}_${day}`;
       const existing = map.get(key);
       if (existing) {
-        existing.types.push(p.type);
+        existing.types.push(paymentTypeOf(p));
         existing.amounts.push(Number(p.amount));
         existing.discount += Number(p.discountAmount || 0);
       } else {
@@ -255,7 +271,7 @@ function ComptaView() {
           user: p.user,
           course: p.course,
           date: p.createdAt,
-          types: [p.type],
+          types: [paymentTypeOf(p)],
           amounts: [Number(p.amount)],
           formule: p.formule,
           discount: Number(p.discountAmount || 0),
@@ -281,6 +297,12 @@ function ComptaView() {
     return Array.from(set).sort();
   }, [dateFilteredPaidPayments]);
 
+  const paymentCountries = useMemo(() => {
+    const set = new Set<string>();
+    dateFilteredPaidPayments.forEach((p: any) => { if (p.user?.pays) set.add(p.user.pays); });
+    return Array.from(set).sort();
+  }, [dateFilteredPaidPayments]);
+
   // Unique cities from expenses (for filter dropdown)
   const expenseCities = useMemo(() => {
     const set = new Set<string>();
@@ -288,27 +310,50 @@ function ComptaView() {
     return Array.from(set).sort();
   }, [dateFilteredExpenses]);
 
+  const citySplitData = useMemo(() => {
+    const map = new Map<string, { city: string; inscriptions: number; mensualites: number; expense: number; revenue: number; net: number }>();
+    const ensure = (city: string) => {
+      if (!map.has(city)) map.set(city, { city, inscriptions: 0, mensualites: 0, expense: 0, revenue: 0, net: 0 });
+      return map.get(city)!;
+    };
+    dateFilteredPaidPayments.forEach((p: any) => {
+      const city = p.user?.ville || 'Non précisée';
+      const row = ensure(city);
+      if (paymentTypeOf(p) === 'MENSUALITE') row.mensualites += Number(p.amount);
+      else row.inscriptions += Number(p.amount);
+      row.revenue += Number(p.amount);
+    });
+    dateFilteredExpenses.forEach((e: any) => {
+      const row = ensure(e.ville || 'Non précisée');
+      row.expense += Number(e.amount);
+    });
+    return Array.from(map.values())
+      .map((row) => ({ ...row, net: row.revenue - row.expense }))
+      .sort((a, b) => b.revenue - a.revenue);
+  }, [dateFilteredPaidPayments, dateFilteredExpenses]);
+
   const monthlyData = useMemo(() => {
     const months = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre'];
-    const map: Record<string, { revenus: number; depenses: number; count: number }> = {};
+    const map: Record<string, { revenus: number; mensualites: number; depenses: number; count: number }> = {};
 
     paidPayments.forEach((p: any) => {
       const d = new Date(p.createdAt);
       const key = `${months[d.getMonth()]} ${d.getFullYear()}`;
-      if (!map[key]) map[key] = { revenus: 0, depenses: 0, count: 0 };
-      map[key].revenus += Number(p.amount);
+      if (!map[key]) map[key] = { revenus: 0, mensualites: 0, depenses: 0, count: 0 };
+      if (paymentTypeOf(p) === 'MENSUALITE') map[key].mensualites += Number(p.amount);
+      else map[key].revenus += Number(p.amount);
       map[key].count += 1;
     });
 
     expenses.forEach((e: any) => {
       const d = new Date(e.createdAt);
       const key = `${months[d.getMonth()]} ${d.getFullYear()}`;
-      if (!map[key]) map[key] = { revenus: 0, depenses: 0, count: 0 };
+      if (!map[key]) map[key] = { revenus: 0, mensualites: 0, depenses: 0, count: 0 };
       map[key].depenses += Number(e.amount);
     });
 
     return Object.entries(map)
-      .map(([name, data]) => ({ name, ...data, net: data.revenus - data.depenses }))
+      .map(([name, data]) => ({ name, ...data, net: data.revenus + data.mensualites - data.depenses }))
       .sort((a, b) => {
         const [aMonth, aYear] = a.name.split(' ');
         const [bMonth, bYear] = b.name.split(' ');
@@ -363,6 +408,12 @@ function ComptaView() {
   const activeComptaTab = COMPTA_TABS.find(t => t.id === comptaTab) || COMPTA_TABS[0];
   const totalRevenusCombined = totalRevenus + totalShopRevenus;
   const globalBalance = totalRevenusCombined - totalDepenses;
+  const bilanInscriptions = dateFilteredPaidPayments
+    .filter((p: any) => paymentTypeOf(p) === 'INSCRIPTION')
+    .reduce((a: number, p: any) => a + Number(p.amount), 0);
+  const bilanMensualites = dateFilteredPaidPayments
+    .filter((p: any) => paymentTypeOf(p) === 'MENSUALITE')
+    .reduce((a: number, p: any) => a + Number(p.amount), 0);
 
   return (
     <div className="space-y-6">
@@ -396,8 +447,8 @@ function ComptaView() {
                 <TrendingUp size={18} />
                 <span className="text-primary-100 text-sm font-medium">Total Revenus</span>
               </div>
-              <div className="text-xl sm:text-2xl lg:text-3xl font-black truncate relative z-10">{formatPrice(totalRevenus)}</div>
-              <div className="text-primary-200 text-sm mt-1 relative z-10">FCFA &bull; {paidPayments.length} paiements</div>
+              <div className="text-xl sm:text-2xl lg:text-3xl font-black truncate relative z-10">{formatPrice(filteredScolaritePayments.reduce((a: number, p: any) => a + Number(p.amount), 0))}</div>
+              <div className="text-primary-200 text-xs mt-1 relative z-10">Inscriptions + mensualités &bull; {filteredScolaritePayments.length} paiements</div>
             </div>
             <div className="bg-white rounded p-5 shadow-sm border border-gray-100">
               <div className="flex items-center gap-2 mb-3 text-blue-500">
@@ -446,7 +497,12 @@ function ComptaView() {
                 <option value="">Toutes les villes</option>
                 {paymentCities.map(c => <option key={c} value={c}>{c}</option>)}
               </select>
-              <select value={scolariteFormuleFilter} onChange={e => setScolariteFormuleFilter(e.target.value)}
+               <select value={scolaritePaysFilter} onChange={e => setScolaritePaysFilter(e.target.value)}
+                 className="border border-gray-200 rounded-lg px-3 py-1.5 text-sm focus:border-green-500 focus:outline-none bg-white">
+                 <option value="">Tous les pays</option>
+                 {paymentCountries.map(c => <option key={c} value={c}>{c}</option>)}
+               </select>
+               <select value={scolariteFormuleFilter} onChange={e => setScolariteFormuleFilter(e.target.value)}
                 className="border border-gray-200 rounded-lg px-3 py-1.5 text-sm focus:border-green-500 focus:outline-none bg-white">
                 <option value="">Toutes les formules</option>
                 <option value="presentiel">Présentiel</option>
@@ -454,8 +510,8 @@ function ComptaView() {
                 <option value="les_deux">Présentiel + En ligne</option>
                 <option value="particulier">Cours particuliers</option>
               </select>
-              {(scolariteTypeFilter || scolariteCityFilter || scolariteFormuleFilter) && (
-                <button onClick={() => { setScolariteTypeFilter(''); setScolariteCityFilter(''); setScolariteFormuleFilter(''); }}
+               {(scolariteTypeFilter || scolariteCityFilter || scolaritePaysFilter || scolariteFormuleFilter) && (
+                 <button onClick={() => { setScolariteTypeFilter(''); setScolariteCityFilter(''); setScolaritePaysFilter(''); setScolariteFormuleFilter(''); }}
                   className="text-xs text-red-600 hover:text-red-700 font-bold underline">
                   Effacer filtres
                 </button>
@@ -756,12 +812,37 @@ function ComptaView() {
       {/* BILAN GLOBAL TAB */}
       {comptaTab === 'bilan' && (
         <div className="space-y-6">
+          <div className="bg-white rounded shadow-sm border border-gray-100 p-4 flex items-center justify-between flex-wrap gap-3">
+            <span className="text-sm font-semibold text-gray-700">Période du bilan global</span>
+            <DateFilterBar />
+          </div>
+
+          {/* Scolarité détaillée */}
+          <div className="bg-white rounded shadow-sm border border-gray-100 p-5">
+            <h3 className="font-bold text-gray-900 mb-4 flex items-center gap-2"><GraduationCap size={16} className="text-primary-500" /> Répartition de la scolarité</h3>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="rounded-xl bg-blue-50 p-4">
+                <p className="text-xs font-semibold text-blue-700">Frais d’inscription</p>
+                <p className="text-xl font-black text-blue-700 mt-1">{formatPrice(bilanInscriptions)} F</p>
+              </div>
+              <div className="rounded-xl bg-green-50 p-4">
+                <p className="text-xs font-semibold text-green-700">Mensualités</p>
+                <p className="text-xl font-black text-green-700 mt-1">{formatPrice(bilanMensualites)} F</p>
+              </div>
+              <div className="rounded-xl bg-primary-50 p-4">
+                <p className="text-xs font-semibold text-primary-700">Total scolarité</p>
+                <p className="text-xl font-black text-primary-700 mt-1">{formatPrice(bilanInscriptions + bilanMensualites)} F</p>
+                <p className="text-[10px] text-primary-600 mt-1">Inscription + mensualités</p>
+              </div>
+            </div>
+          </div>
+
           {/* Summary KPIs */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="relative overflow-hidden bg-linear-to-br from-primary-500 to-primary-700 rounded p-5 text-white shadow-lg">
               <div className="text-primary-200 text-xs font-semibold mb-2 uppercase tracking-wider">Scolarité</div>
-              <div className="text-base sm:text-xl lg:text-2xl font-black truncate">{formatPrice(totalRevenus)}</div>
-              <div className="text-primary-200 text-xs mt-1">FCFA</div>
+              <div className="text-base sm:text-xl lg:text-2xl font-black truncate">{formatPrice(bilanInscriptions + bilanMensualites)}</div>
+              <div className="text-primary-200 text-xs mt-1">Inscriptions {formatPrice(bilanInscriptions)} • Mensualités {formatPrice(bilanMensualites)}</div>
             </div>
             <div className="relative overflow-hidden bg-linear-to-br from-accent-500 to-accent-700 rounded p-5 text-white shadow-lg">
               <div className="text-accent-100 text-xs font-semibold mb-2 uppercase tracking-wider">Boutique</div>
@@ -819,7 +900,7 @@ function ComptaView() {
                 <table className="w-full">
                   <thead className="bg-gray-50">
                     <tr>
-                      {['Mois', 'Revenus Scolarité', 'Dépenses', 'Résultat net'].map(h => (
+                      {['Mois', 'Inscriptions', 'Mensualités', 'Dépenses', 'Résultat net'].map(h => (
                         <th key={h} className="text-left py-3 px-4 text-gray-500 text-xs font-bold uppercase tracking-wider">{h}</th>
                       ))}
                     </tr>
@@ -828,7 +909,8 @@ function ComptaView() {
                     {monthlyData.map((m: any) => (
                       <tr key={m.name} className="hover:bg-gray-50 transition-colors">
                         <td className="py-3 px-4 font-semibold text-gray-900 text-sm">{m.name}</td>
-                        <td className="py-3 px-4 font-black text-primary-600 text-sm">+{formatPrice(m.revenus)} FCFA</td>
+                        <td className="py-3 px-4 font-black text-blue-600 text-sm">+{formatPrice(m.revenus)} FCFA</td>
+                        <td className="py-3 px-4 font-black text-green-600 text-sm">+{formatPrice(m.mensualites)} FCFA</td>
                         <td className="py-3 px-4 font-black text-red-500 text-sm">-{formatPrice(m.depenses)} FCFA</td>
                         <td className={`py-3 px-4 font-black text-sm ${m.net >= 0 ? 'text-emerald-600' : 'text-red-700'}`}>
                           {m.net >= 0 ? '+' : ''}{formatPrice(m.net)} FCFA
@@ -839,7 +921,8 @@ function ComptaView() {
                   <tfoot className="bg-gray-50">
                     <tr>
                       <td className="py-3 px-4 font-bold text-gray-700 text-sm">TOTAL</td>
-                      <td className="py-3 px-4 font-black text-primary-600 text-sm">+{formatPrice(totalRevenus)} FCFA</td>
+                      <td className="py-3 px-4 font-black text-blue-600 text-sm">+{formatPrice(bilanInscriptions)} FCFA</td>
+                      <td className="py-3 px-4 font-black text-green-600 text-sm">+{formatPrice(bilanMensualites)} FCFA</td>
                       <td className="py-3 px-4 font-black text-red-500 text-sm">-{formatPrice(totalDepenses)} FCFA</td>
                       <td className={`py-3 px-4 font-black text-sm ${balance >= 0 ? 'text-emerald-600' : 'text-red-700'}`}>
                         {balance >= 0 ? '+' : ''}{formatPrice(balance)} FCFA
@@ -852,23 +935,23 @@ function ComptaView() {
           )}
 
           {/* By city */}
-          {cityData.filter((c: any) => c.revenue > 0).length > 0 && (
+          {citySplitData.filter((c: any) => c.revenue > 0).length > 0 && (
             <div className="bg-white rounded shadow-sm border border-gray-100 overflow-hidden">
               <div className="p-5 border-b border-gray-100 flex items-center justify-between">
                 <h3 className="font-bold text-gray-900 flex items-center gap-2"><MapPin size={16} className="text-accent-700" /> Par ville</h3>
-                <span className="text-sm text-gray-400">{cityData.length} villes</span>
+                <span className="text-sm text-gray-400">{citySplitData.length} villes</span>
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full">
                   <thead className="bg-gray-50">
                     <tr>
-                      {['Ville', 'Revenus', 'Dépenses', 'Net'].map(h => (
+                      {['Ville', 'Inscriptions', 'Mensualités', 'Total', 'Dépenses', 'Net'].map(h => (
                         <th key={h} className="text-left py-3 px-4 text-gray-500 text-xs font-bold uppercase tracking-wider">{h}</th>
                       ))}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-50">
-                    {cityData.map((c: any) => (
+                    {citySplitData.map((c: any) => (
                       <tr key={c.city} className="hover:bg-gray-50 transition-colors">
                         <td className="py-3 px-4">
                           <div className="flex items-center gap-2">
@@ -878,6 +961,8 @@ function ComptaView() {
                             <span className="font-semibold text-gray-900 text-sm">{c.city}</span>
                           </div>
                         </td>
+                        <td className="py-3 px-4 font-black text-blue-600 text-sm">+{formatPrice(c.inscriptions)} FCFA</td>
+                        <td className="py-3 px-4 font-black text-green-600 text-sm">+{formatPrice(c.mensualites)} FCFA</td>
                         <td className="py-3 px-4 font-black text-primary-600 text-sm">+{formatPrice(c.revenue)} FCFA</td>
                         <td className="py-3 px-4 font-black text-red-500 text-sm">-{formatPrice(c.expense)} FCFA</td>
                         <td className={`py-3 px-4 font-black text-sm ${c.net >= 0 ? 'text-emerald-600' : 'text-red-700'}`}>

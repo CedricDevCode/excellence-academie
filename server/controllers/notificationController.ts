@@ -20,7 +20,9 @@ export const streamNotifications = (req: Request, res: Response) => {
   const userRole = req.user?.role;
 
   const onNotification = (data: { userId?: string; role?: string; title: string; message: string; id?: string }) => {
-    if (!data.userId || data.userId === userId || (data.role && data.role === userRole)) {
+    const forUser = !data.userId || data.userId === userId;
+    const forRole = data.role ? data.role === userRole : false;
+    if (data.role ? forRole : forUser) {
       res.write(`data: ${JSON.stringify({ type: 'notification', ...data })}\n\n`);
     }
   };
@@ -142,6 +144,45 @@ export const sendNotification = async (userId: string, title: string, message: s
     });
   } catch (error) {
     console.error('Error sending notification:', error);
+  }
+};
+
+export const notifyChatRecipients = async (params: {
+  conversationId: string;
+  senderId: string;
+  messageId: string;
+  senderName: string;
+  content?: string | null;
+}) => {
+  try {
+    const { conversationId, senderId, messageId, senderName, content } = params;
+    const members = await prisma.conversationMember.findMany({
+      where: { conversationId, userId: { not: senderId } },
+      select: { userId: true },
+    });
+    if (!members.length) return;
+
+    const title = `Nouveau message de ${senderName || 'un membre'}`;
+    const message = (content?.trim() || 'Pièce jointe').slice(0, 200);
+
+    for (const member of members) {
+      const id = `chat_${messageId}_${member.userId}`;
+      const notif = await prisma.notification.upsert({
+        where: { id },
+        create: { id, userId: member.userId, title, message },
+        update: {},
+      });
+      notificationEvents.emit('notification', {
+        id: notif.id,
+        userId: member.userId,
+        title,
+        message,
+        createdAt: notif.createdAt,
+      });
+      sendPushNotification(member.userId, title, message).catch(() => {});
+    }
+  } catch (error) {
+    console.error('Error notifying chat recipients:', error);
   }
 };
 

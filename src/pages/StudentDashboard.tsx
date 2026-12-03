@@ -1177,7 +1177,7 @@ export default function StudentDashboard() {
 
   // In-app real-time notifications
   useLiveNotifications((newNotif) => {
-    setNotifs(prev => [newNotif, ...prev]);
+    setNotifs(prev => prev.some(n => n.id === newNotif.id) ? prev : [newNotif, ...prev]);
     refreshPayments();
   });
 

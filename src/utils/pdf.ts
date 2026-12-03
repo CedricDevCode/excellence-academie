@@ -391,3 +391,339 @@ export function generateInvoiceReport(data: { totalRevenue: number; totalExpense
 
   doc.save(filename);
 }
+
+function loadImageDataUrl(url?: string | null): Promise<string> {
+  if (!url) return Promise.resolve('');
+  if (url.startsWith('data:')) return Promise.resolve(url);
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = 96;
+        canvas.height = 96;
+        canvas.getContext('2d')!.drawImage(img, 0, 0, 96, 96);
+        resolve(canvas.toDataURL('image/jpeg'));
+      } catch {
+        resolve('');
+      }
+    };
+    img.onerror = () => resolve('');
+    img.src = url;
+  });
+}
+
+export async function generateStudentReport(
+  student: any,
+  payments: any[],
+  subscriptions: any[],
+  filename?: string,
+) {
+  const doc = new jsPDF();
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+
+  const drawHeader = (page: number) => {
+    doc.setFillColor(23, 17, 10);
+    doc.rect(0, 0, pageWidth, 34, 'F');
+    doc.setTextColor(253, 184, 39);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(15);
+    doc.text('EXCELLENCE ACADEMY', 16, 15);
+    doc.setFontSize(9);
+    doc.setTextColor(255, 255, 255);
+    doc.text(`Fiche complete de l'etudiant - Page ${page}`, pageWidth - 16, 15, { align: 'right' });
+    doc.setTextColor(0, 0, 0);
+  };
+
+  drawHeader(1);
+  const photo = await loadImageDataUrl(student?.image);
+  if (photo) {
+    doc.addImage(photo, 'JPEG', pageWidth - 46, 42, 30, 30);
+  } else {
+    doc.setFillColor(232, 226, 214);
+    doc.rect(pageWidth - 46, 42, 30, 30, 'F');
+    doc.setFontSize(14);
+    doc.text((student?.name || '?').slice(0, 1).toUpperCase(), pageWidth - 31, 61, { align: 'center' });
+  }
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(14);
+  doc.text(student?.name || 'Etudiant', 16, 50);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(9);
+  const identity: Array<[string, string]> = [
+    ['Matricule', student?.matricule || '—'],
+    ['Email', student?.email || '—'],
+    ['Telephone', student?.telephone || '—'],
+    ['Pays / Ville', `${student?.pays || '—'} / ${student?.ville || '—'}`],
+    ['Inscrit le', student?.createdAt ? new Date(student.createdAt).toLocaleDateString('fr-FR') : '—'],
+    ['Statut', student?.isActive ? 'Actif' : 'Inactif'],
+  ];
+  let y = 60;
+  identity.forEach(([label, value]) => {
+    doc.setFont('helvetica', 'bold');
+    doc.text(`${label} :`, 16, y);
+    doc.setFont('helvetica', 'normal');
+    doc.text(String(value).slice(0, 90), 48, y);
+    y += 6;
+  });
+
+  y = Math.max(y + 4, 105);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(11);
+  doc.text('Concours / formations', 16, y);
+  y += 8;
+  doc.setFontSize(8);
+  doc.setFont('helvetica', 'bold');
+  doc.text('Concours', 16, y);
+  doc.text('Formule', 80, y);
+  doc.text('Mensualite', 115, y);
+  doc.text('Prochaine echeance', 165, y);
+  y += 6;
+  doc.setFont('helvetica', 'normal');
+  (subscriptions || []).forEach((s: any) => {
+    if (y > pageHeight - 20) {
+      doc.addPage();
+      drawHeader(2);
+      y = 44;
+    }
+    doc.text(String(s.course?.title || s.courseTitle || '—').slice(0, 38), 16, y);
+    doc.text(String(s.formule || '—').slice(0, 14), 80, y);
+    doc.text(formatPrice(Number(s.amount || 0)), 115, y);
+    doc.text(s.nextPayment ? new Date(s.nextPayment).toLocaleDateString('fr-FR') : '—', 165, y);
+    y += 7;
+  });
+  if (!(subscriptions || []).length) {
+    doc.text('Aucun concours enregistre', 16, y);
+    y += 7;
+  }
+
+  y += 5;
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(11);
+  doc.text('Paiements', 16, y);
+  y += 8;
+  doc.setFontSize(8);
+  doc.setFont('helvetica', 'bold');
+  doc.text('Date', 16, y);
+  doc.text('Type', 42, y);
+  doc.text('Montant', 78, y);
+  doc.text('Remise', 115, y);
+  doc.text('Recu', 148, y);
+  doc.text('Statut', 178, y);
+  y += 6;
+  doc.setFont('helvetica', 'normal');
+  let paid = 0;
+  (payments || []).forEach((p: any) => {
+    if (y > pageHeight - 20) {
+      doc.addPage();
+      drawHeader(3);
+      y = 44;
+    }
+    doc.text(p.createdAt ? new Date(p.createdAt).toLocaleDateString('fr-FR') : '—', 16, y);
+    doc.text(String(p.type || 'PAIEMENT').slice(0, 12), 42, y);
+    doc.text(formatPrice(Number(p.amount || 0)), 78, y);
+    doc.text(p.discountAmount ? formatPrice(Number(p.discountAmount)) : '—', 115, y);
+    doc.text(String(p.receiptNumber || '—').slice(0, 22), 148, y);
+    doc.text(String(p.status || ''), 178, y);
+    if (p.status === 'SUCCESS') paid += Number(p.amount || 0);
+    y += 7;
+  });
+  if (!(payments || []).length) {
+    doc.text('Aucun paiement enregistre', 16, y);
+    y += 7;
+  }
+
+  y += 4;
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10);
+  doc.text(`Total paye : ${formatPrice(paid)}`, 16, y);
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8);
+  doc.setTextColor(120, 120, 120);
+  doc.text('Excellence Academie • Fiche generee automatiquement', pageWidth / 2, pageHeight - 8, { align: 'center' });
+
+  doc.save(filename || `fiche-etudiant-${student?.matricule || student?.id || 'excellence'}.pdf`);
+}
+
+export function generateStudentListReport(students: any[], filters: string, filename = 'liste-etudiants.pdf') {
+  const doc = new jsPDF();
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const header = (page: number) => {
+    doc.setFillColor(23, 17, 10);
+    doc.rect(0, 0, pageWidth, 30, 'F');
+    doc.setTextColor(253, 184, 39);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(14);
+    doc.text('EXCELLENCE ACADEMY', 16, 13);
+    doc.setFontSize(9);
+    doc.setTextColor(255, 255, 255);
+    doc.text(`Liste des etudiants - page ${page}`, pageWidth - 16, 13, { align: 'right' });
+    doc.setTextColor(0, 0, 0);
+  };
+
+  header(1);
+  doc.setFontSize(9);
+  doc.setFont('helvetica', 'normal');
+  doc.text(`Filtres : ${filters || 'Aucun'}`, 16, 38);
+  doc.text(`${students.length} etudiant(s)`, 16, 44);
+
+  const cols = [16, 46, 86, 126, 156, 186];
+  let y = 54;
+  doc.setFont('helvetica', 'bold');
+  ['Matricule', 'Nom', 'Ville', 'Telephone', 'Echeance', 'Statut'].forEach((h, i) => doc.text(h, cols[i], y));
+  y += 6;
+  doc.setFont('helvetica', 'normal');
+  students.forEach((s: any, index: number) => {
+    if (y > pageHeight - 16) {
+      doc.addPage();
+      header(index + 2);
+      y = 40;
+    }
+    const activeSubs = (s.subscriptions || []).filter((sub: any) => sub.status === 'ACTIVE' && !sub.coursParticuliers);
+    const due = activeSubs.length ? new Date(Math.min(...activeSubs.map((sub: any) => new Date(sub.nextPayment).getTime()))) : null;
+    const late = due ? due.getTime() < Date.now() : true;
+    doc.text(String(s.matricule || '—').slice(0, 16), cols[0], y);
+    doc.text(String(s.name || '—').slice(0, 22), cols[1], y);
+    doc.text(String(s.ville || '—').slice(0, 16), cols[2], y);
+    doc.text(String(s.telephone || '—').slice(0, 16), cols[3], y);
+    doc.text(due ? due.toLocaleDateString('fr-FR') : '—', cols[4], y);
+    doc.text(late ? 'En retard' : 'A jour', cols[5], y);
+    y += 6;
+  });
+
+  doc.setFontSize(8);
+  doc.setTextColor(120, 120, 120);
+  doc.text('Excellence Academie • Liste generee selon les filtres choisis', pageWidth / 2, pageHeight - 8, { align: 'center' });
+  doc.save(filename);
+}
+
+export function generateAccountingReport(
+  data: {
+    period: string;
+    filters: string;
+    inscriptions: number;
+    mensualites: number;
+    shop: number;
+    expenses: number;
+    payments: any[];
+    expenseRows: any[];
+  },
+  filename = 'bilan-comptable.pdf',
+) {
+  const doc = new jsPDF();
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const inscriptions = Number(data.inscriptions || 0);
+  const mensualites = Number(data.mensualites || 0);
+  const shop = Number(data.shop || 0);
+  const expenses = Number(data.expenses || 0);
+  const scolarite = inscriptions + mensualites;
+  const result = scolarite + shop - expenses;
+
+  const header = (page: number) => {
+    doc.setFillColor(23, 17, 10);
+    doc.rect(0, 0, pageWidth, 32, 'F');
+    doc.setTextColor(253, 184, 39);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(15);
+    doc.text('EXCELLENCE ACADEMY', 16, 14);
+    doc.setFontSize(9);
+    doc.setTextColor(255, 255, 255);
+    doc.text(`Bilan comptable - page ${page}`, pageWidth - 16, 14, { align: 'right' });
+    doc.setTextColor(0, 0, 0);
+  };
+
+  header(1);
+  doc.setFontSize(10);
+  doc.setFont('helvetica', 'normal');
+  doc.text(`Periode : ${data.period}`, 16, 42);
+  doc.text(`Filtres : ${data.filters || 'Aucun'}`, 16, 48);
+
+  doc.setFillColor(247, 248, 247);
+  doc.roundedRect(14, 54, pageWidth - 28, 52, 3, 3, 'F');
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(11);
+  doc.text('SYNTHESE', 20, 62);
+  doc.setFontSize(9);
+  const rows: Array<[string, number]> = [
+    ['Frais d’inscription', inscriptions],
+    ['Mensualites', mensualites],
+    ['Total scolarite (inscription + mensualites)', scolarite],
+    ['Boutique', shop],
+    ['Depenses', -expenses],
+    ['Resultat net', result],
+  ];
+  let sy = 70;
+  rows.forEach(([label, value], index) => {
+    doc.setFont('helvetica', index >= 5 ? 'bold' : 'normal');
+    doc.text(label, 20, sy);
+    doc.text(formatPrice(value), pageWidth - 22, sy, { align: 'right' });
+    sy += 7;
+  });
+
+  let y = 116;
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(11);
+  doc.text('DETAIL DES PAIEMENTS SCOLARITE', 16, y);
+  y += 7;
+  doc.setFontSize(8);
+  const cols = [16, 38, 78, 108, 140, 168];
+  ['Date', 'Etudiant', 'Ville', 'Type', 'Montant', 'Recu'].forEach((h, i) => doc.text(h, cols[i], y));
+  y += 6;
+  doc.setFont('helvetica', 'normal');
+  (data.payments || []).forEach((p: any) => {
+    if (y > pageHeight - 16) {
+      doc.addPage();
+      header(2);
+      y = 42;
+    }
+    const type = String(p.type || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
+    const cells = [
+      p.createdAt ? new Date(p.createdAt).toLocaleDateString('fr-FR') : '—',
+      String(p.user?.name || '—').slice(0, 20),
+      String(p.user?.ville || '—').slice(0, 14),
+      type === 'INSCRIPTION' || type === 'REGISTRATION' ? 'Inscription' : type === 'MENSUALITE' || type === 'MONTHLY' ? 'Mensualite' : 'Paiement',
+      formatPrice(Number(p.amount || 0)),
+      String(p.receiptNumber || '—').slice(0, 18),
+    ];
+    cells.forEach((cell, i) => doc.text(cell, cols[i], y));
+    y += 6;
+  });
+  if (!(data.payments || []).length) {
+    doc.text('Aucun paiement sur la periode selectionnee', 16, y);
+    y += 6;
+  }
+
+  y += 5;
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(11);
+  doc.text('DETAIL DES DEPENSES', 16, y);
+  y += 7;
+  doc.setFontSize(8);
+  doc.setFont('helvetica', 'normal');
+  (data.expenseRows || []).forEach((e: any) => {
+    if (y > pageHeight - 16) {
+      doc.addPage();
+      header(3);
+      y = 42;
+    }
+    doc.text(e.createdAt ? new Date(e.createdAt).toLocaleDateString('fr-FR') : '—', 16, y);
+    doc.text(String(e.description || e.category || '—').slice(0, 55), 38, y);
+    doc.text(String(e.ville || '—').slice(0, 14), 110, y);
+    doc.text(formatPrice(Number(e.amount || 0)), 160, y, { align: 'right' });
+    y += 6;
+  });
+  if (!(data.expenseRows || []).length) {
+    doc.text('Aucune depense sur la periode selectionnee', 16, y);
+  }
+
+  doc.setFontSize(8);
+  doc.setTextColor(120, 120, 120);
+  doc.text('Excellence Academie • Bilan genere automatiquement selon les filtres choisis', pageWidth / 2, pageHeight - 8, { align: 'center' });
+  doc.save(filename);
+}

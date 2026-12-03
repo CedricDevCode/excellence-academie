@@ -19,7 +19,7 @@ export default function ShopCheckoutCallback() {
       }
 
       try {
-        const response = await fetch(`${API_BASE_URL}/payments/geniuspay/status/${reference}`, {
+        const response = await fetch(`${API_BASE_URL}/shop/payment-status/${reference}`, {
           credentials: 'include',
           headers: { 'Content-Type': 'application/json' },
         });
@@ -28,7 +28,7 @@ export default function ShopCheckoutCallback() {
 
         if (data.status === 'completed' || data.status === 'success') {
           setStatus('success');
-        } else if (data.status === 'failed' || data.status === 'cancelled') {
+        } else if (['failed', 'cancelled', 'expired'].includes(data.status)) {
           setStatus('error');
         } else {
           // Keep verifying or show pending
@@ -64,7 +64,7 @@ export default function ShopCheckoutCallback() {
             </p>
             <div className="flex flex-col gap-2">
               <Link
-                to="/student/login"
+                to="/my-orders"
                 className="inline-flex items-center justify-center gap-2 w-full py-2.5 px-4 bg-primary-600 hover:bg-primary-700 text-white rounded text-xs font-bold transition-colors"
               >
                 <ShoppingBag size={16} /> Suivre ma commande
@@ -86,8 +86,14 @@ export default function ShopCheckoutCallback() {
             </p>
             <div className="flex flex-col gap-2">
               <Link
-                to="/shop"
+                to="/my-orders"
                 className="inline-block w-full py-2.5 px-4 bg-primary-600 hover:bg-primary-700 text-white rounded text-xs font-bold transition-colors"
+              >
+                Voir mes commandes (annuler ou repayer)
+              </Link>
+              <Link
+                to="/shop"
+                className="inline-block w-full py-2.5 px-4 border-2 border-primary-700 text-primary-700 hover:bg-primary-700 hover:text-white rounded text-xs font-bold transition-colors"
               >
                 Retour à la boutique
               </Link>

@@ -8,6 +8,7 @@ import { ADDITIONAL_COURSE_MONTHLY_FEE, calcRegistrationTotal, calcMonthlyTotal,
 import { generateMatricule, generateReceiptNumber } from '../utils/generators';
 import { computeNextDueDate } from '../utils/dueDate';
 import { sendNotification, sendNotificationToRole } from './notificationController';
+import { sendReceiptEmail } from './receiptController';
 import { invalidateUserCache } from '../middleware/authMiddleware';
 import logger from '../utils/logger';
 
@@ -364,6 +365,9 @@ export const confirmCashRegistration = async (req: Request, res: Response) => {
     const paymentCourseId = courses.length === 1 ? courses[0].id : null;
     const matricule = await generateMatricule();
 
+    let registrationPaymentId: string | null = null;
+    let firstMonthlyPaymentId: string | null = null;
+
     // Transaction atomique : l'étudiant, ses paiements et ses abonnements sont créés ensemble.
     const user = await prisma.$transaction(async (tx) => {
       const created = await tx.user.create({
@@ -392,11 +396,12 @@ export const confirmCashRegistration = async (req: Request, res: Response) => {
           } as any,
         });
         regPaymentId = regPayment.id;
+        registrationPaymentId = regPayment.id;
       }
 
       // 1ère mensualité → comptabilisée dans les revenus
       if (monthly > 0) {
-        await tx.payment.create({
+        const monthlyPayment = await tx.payment.create({
           data: {
             userId: created.id,
             courseId: paymentCourseId,
@@ -407,6 +412,7 @@ export const confirmCashRegistration = async (req: Request, res: Response) => {
             createdAt: inscriptionDate,
           },
         });
+        firstMonthlyPaymentId = monthlyPayment.id;
       }
 
       // Un abonnement par concours. La mensualité totale n'est facturée qu'une fois :
@@ -449,6 +455,9 @@ export const confirmCashRegistration = async (req: Request, res: Response) => {
         password: d.password,
       });
     } catch {}
+
+    if (registrationPaymentId) void sendReceiptEmail(registrationPaymentId, cleanEmail);
+    if (firstMonthlyPaymentId) void sendReceiptEmail(firstMonthlyPaymentId, cleanEmail);
 
     res.status(201).json({ message: 'Inscription confirmée', user: { id: user.id, email: user.email, name: user.name, role: user.role, matricule: user.matricule } });
   } catch (error: any) {

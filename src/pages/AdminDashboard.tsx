@@ -203,7 +203,7 @@ export default function AdminDashboard() {
   }, [searchParams]);
 
   useLiveNotifications((newNotif) => {
-    setNotifications(prev => [newNotif, ...prev]);
+    setNotifications(prev => prev.some(n => n.id === newNotif.id) ? prev : [newNotif, ...prev]);
   });
 
   const handleMarkAllRead = async () => {

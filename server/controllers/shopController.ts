@@ -445,6 +445,161 @@ export const createOrder = async (req: Request, res: Response) => {
   }
 };
 
+async function findOwnOrder(req: Request, id: string) {
+  const userId = (req as any).user?.id;
+  if (!userId) return null;
+  const order = await prisma.shopOrder.findUnique({
+    where: { id },
+    include: { items: true },
+  });
+  if (!order || order.userId !== userId) return null;
+  return order;
+}
+
+export const cancelShopOrder = async (req: Request, res: Response) => {
+  try {
+    const id = String(req.params.id);
+    const order = await findOwnOrder(req, id);
+    if (!order) return res.status(404).json({ error: 'Commande introuvable' });
+    if (order.status === 'CANCELLED') return res.json({ success: true, order });
+    if (!['PENDING', 'FAILED'].includes(order.status)) {
+      return res.status(409).json({ error: 'Cette commande ne peut plus être annulée' });
+    }
+
+    await prisma.$transaction(async (tx) => {
+      const transition = await tx.shopOrder.updateMany({
+        where: { id, userId: order.userId, status: { in: ['PENDING', 'FAILED'] } },
+        data: { status: 'CANCELLED' },
+      });
+      if (transition.count === 0) {
+        throw Object.assign(new Error('Commande déjà traitée'), { status: 409 });
+      }
+      for (const item of order.items) {
+        const product = await tx.product.findUnique({
+          where: { id: item.productId },
+          select: { stock: true },
+        });
+        if (product && product.stock !== null) {
+          await tx.product.update({
+            where: { id: item.productId },
+            data: { stock: { increment: item.quantity } },
+          });
+        }
+      }
+    });
+
+    res.json({ success: true, order: { ...order, status: 'CANCELLED' } });
+  } catch (error: any) {
+    console.error('Cancel shop order error:', error);
+    res.status(error?.status || 500).json({ error: error?.message || 'Impossible d\'annuler la commande' });
+  }
+};
+
+export const retryShopPayment = async (req: Request, res: Response) => {
+  try {
+    const id = String(req.params.id);
+    const order = await findOwnOrder(req, id);
+    if (!order) return res.status(404).json({ error: 'Commande introuvable' });
+    if (!['PENDING', 'FAILED'].includes(order.status)) {
+      return res.status(409).json({ error: 'Cette commande ne peut plus être payée' });
+    }
+    if (order.paymentMethod === 'ESPECES') {
+      return res.status(400).json({ error: 'Cette commande sera payée à la livraison' });
+    }
+
+    const totalAmount = order.items.reduce((sum, item) => sum + item.priceAtTime * item.quantity, 0);
+    const baseUrl = `${req.protocol}://${req.get('host')}`;
+    const geniusPayBody: Record<string, any> = {
+      amount: totalAmount,
+      description: `Boutique: Commande pour ${order.customerName}`,
+      customer: {
+        name: order.customerName,
+        phone: order.customerPhone,
+        email: order.customerEmail,
+      },
+      metadata: { action: 'shop_order', order_id: order.id },
+      success_url: `${baseUrl}/shop/payment/success`,
+      error_url: `${baseUrl}/shop/payment/error`,
+    };
+    if (order.paymentMethod && METHOD_TO_GP[order.paymentMethod]) {
+      geniusPayBody.payment_method = METHOD_TO_GP[order.paymentMethod];
+    }
+
+    const response = await fetch(`${GENIUSPAY_API_BASE}/payments`, {
+      method: 'POST',
+      headers: geniusPayHeaders(),
+      body: JSON.stringify(geniusPayBody),
+      signal: AbortSignal.timeout(15000),
+    });
+    const gpData = await handleGeniusPayResponse(response);
+    if (!gpData) {
+      return res.status(502).json({ error: 'Le service de paiement est temporairement indisponible. Veuillez réessayer.' });
+    }
+
+    await prisma.shopOrder.update({
+      where: { id },
+      data: { geniusPayReference: gpData.reference, status: 'PENDING' },
+    });
+
+    res.json({
+      success: true,
+      checkoutUrl: order.paymentMethod && METHOD_TO_GP[order.paymentMethod]
+        ? gpData.payment_url || gpData.checkout_url
+        : gpData.checkout_url || gpData.payment_url,
+      reference: gpData.reference,
+      orderId: order.id,
+    });
+  } catch (error) {
+    console.error('Retry shop payment error:', error);
+    res.status(500).json({ error: 'Impossible de reprendre le paiement' });
+  }
+};
+
+export const getShopPaymentStatus = async (req: Request, res: Response) => {
+  try {
+    const reference = String(req.params.reference);
+    const response = await fetch(`${GENIUSPAY_API_BASE}/payments/${reference}`, {
+      headers: geniusPayHeaders(),
+      signal: AbortSignal.timeout(15000),
+    });
+    const gpData = await handleGeniusPayResponse(response);
+    if (!gpData) return res.status(404).json({ error: 'Transaction introuvable' });
+
+    const metadata = gpData.metadata || {};
+    if (metadata.action !== 'shop_order' || !metadata.order_id) {
+      return res.json({ status: gpData.status });
+    }
+
+    const order = await prisma.shopOrder.findUnique({ where: { id: String(metadata.order_id) } });
+    const userId = (req as any).user?.id;
+    if (!order || order.userId !== userId || order.geniusPayReference !== reference) {
+      return res.status(404).json({ error: 'Commande introuvable' });
+    }
+
+    const isSuccess = ['completed', 'success'].includes(gpData.status);
+    const isFailure = ['failed', 'cancelled', 'expired'].includes(gpData.status);
+    if (isSuccess) {
+      await prisma.shopOrder.updateMany({
+        where: { id: order.id, status: { in: ['PENDING', 'FAILED'] } },
+        data: { status: 'PAID' },
+      });
+    } else if (isFailure) {
+      await prisma.shopOrder.updateMany({
+        where: { id: order.id, status: 'PENDING' },
+        data: { status: 'FAILED' },
+      });
+    }
+
+    res.json({
+      status: isSuccess ? 'success' : isFailure ? 'failed' : gpData.status,
+      orderId: order.id,
+    });
+  } catch (error) {
+    console.error('Shop payment status error:', error);
+    res.status(500).json({ error: 'Impossible de vérifier le paiement' });
+  }
+};
+
 // --- REVIEWS ---
 
 export const getProductReviews = async (req: Request, res: Response) => {

@@ -11,6 +11,7 @@ import { useToast } from "../components/Toast";
 import { Skeleton, Card, Badge, Button } from "../components/ui";
 import MessagesPanel from "../components/MessagesPanel";
 import ApexDashboardShell from "../components/dashboard/ApexDashboardShell";
+import { useLiveNotifications } from "../hooks/useLiveNotifications";
 
 const NAV_ITEMS = [
   { icon: <Home size={18} />, label: "Tableau de bord", id: "dashboard" },
@@ -528,6 +529,10 @@ export default function TeacherDashboard() {
   const [searchTerm, setSearchTerm] = useState("");
 
   const [authChecked, setAuthChecked] = useState(false);
+
+  useLiveNotifications((newNotif) => {
+    setNotifs(prev => prev.some(n => n.id === newNotif.id) ? prev : [newNotif, ...prev]);
+  });
 
   const loadData = useCallback(async () => {
     setError(null);

@@ -145,7 +145,11 @@ export default function MessagesPanel({ embedded = false }: MessagesPanelProps) 
     try {
       const list = await fetchConversationMessages(id);
       if (activeIdRef.current !== id) return;
-      setMessages(Array.isArray(list) ? list : []);
+      const serverMessages = Array.isArray(list) ? list : [];
+      setMessages((prev) => {
+        const pending = prev.filter((m) => m.pending && !serverMessages.some((s: any) => s.id === m.id));
+        return [...serverMessages, ...pending];
+      });
       setMsgError(null);
       scrollToBottom();
     } catch (error) {
@@ -275,9 +279,12 @@ export default function MessagesPanel({ embedded = false }: MessagesPanelProps) 
     }
   };
 
-  const pushMessage = (created: any) => {
+  const pushMessage = (created: any, replaceId?: string) => {
     if (!created) return;
-    setMessages((prev) => prev.some((m) => m.id === created.id) ? prev : [...prev, created]);
+    setMessages((prev) => {
+      const current = replaceId ? prev.filter((m) => m.id !== replaceId) : prev;
+      return current.some((m) => m.id === created.id) ? current : [...current, created];
+    });
     setConversations((prev) => prev
       .map((c) => c.id === created.conversationId ? {
         ...c,
@@ -312,14 +319,31 @@ export default function MessagesPanel({ embedded = false }: MessagesPanelProps) 
 
   const attachFile = async (file: File) => {
     if (!activeId || sending) return;
+    const tempId = `uploading-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const previewUrl = file.type.startsWith("image/") ? URL.createObjectURL(file) : undefined;
     setSending(true);
+    setMessages((prev) => [...prev, {
+      id: tempId,
+      conversationId: activeId,
+      senderId: me?.id,
+      sender: me ? { id: me.id, name: me.name, image: me.image, role: me.role } : undefined,
+      content: null,
+      createdAt: new Date().toISOString(),
+      pending: true,
+      attachments: previewUrl
+        ? [{ id: tempId, fileName: file.name, mimeType: file.type, size: file.size, localUrl: previewUrl }]
+        : [],
+    }]);
+    scrollToBottom();
     try {
       const created = await uploadConversationAttachment(activeId, file);
-      pushMessage(created);
+      pushMessage(created, tempId);
       toast("success", "Fichier envoyé");
     } catch (error) {
+      setMessages((prev) => prev.filter((m) => m.id !== tempId));
       toast("error", messageOf(error, "Échec de l'envoi du fichier"));
     } finally {
+      if (previewUrl) window.setTimeout(() => URL.revokeObjectURL(previewUrl), 1500);
       setSending(false);
     }
   };
@@ -335,7 +359,7 @@ export default function MessagesPanel({ embedded = false }: MessagesPanelProps) 
     }), 1300);
   };
 
-  const outgoing = (m: any) => Boolean(me?.id && m.sender?.id === me.id);
+  const outgoing = (m: any) => Boolean(me?.id && (m.sender?.id === me.id || m.senderId === me.id));
   const editRemainingMs = (m: any) => Math.max(0, EDIT_WINDOW_MS - (Date.now() - new Date(m.createdAt).getTime()));
   const canEdit = (m: any) => outgoing(m) && editRemainingMs(m) > 0;
 
@@ -587,19 +611,29 @@ export default function MessagesPanel({ embedded = false }: MessagesPanelProps) 
                             {m.content && <p className="whitespace-pre-wrap break-words">{m.content}{m.editedAt && <span className={`ml-1.5 text-[9px] italic ${mine ? "text-primary-100/70" : "text-surface-400"}`}>(modifié)</span>}</p>}
                             {(m.attachments || []).length > 0 && (
                               <div className="mt-2 space-y-1.5">
-                                {m.attachments.map((a: any) => (
-                                  <a key={a.id} href={conversationAttachmentUrl(a.id)} target="_blank" rel="noreferrer"
-                                    className={`flex items-center gap-2 px-2.5 py-2 rounded-lg text-[11px] font-semibold transition-colors ${mine ? "bg-white/15 hover:bg-white/25" : "bg-surface-50 hover:bg-surface-100 border border-surface-200"}`}>
-                                    {a.mimeType?.startsWith("image/") ? <ImageIcon size={14} /> : <FileText size={14} />}
-                                    <span className="truncate max-w-[170px]">{a.fileName}</span>
-                                    <span className="opacity-60 shrink-0">{(a.size / 1024).toFixed(0)} Ko</span>
-                                  </a>
-                                ))}
+                                {m.attachments.map((a: any) => {
+                                  const isImage = a.mimeType?.startsWith("image/");
+                                  const src = a.localUrl || conversationAttachmentUrl(a.id);
+                                  return (
+                                    <a key={a.id} href={src} target="_blank" rel="noreferrer"
+                                      className={`block overflow-hidden rounded-lg transition-colors ${mine ? "bg-white/15 hover:bg-white/25" : "bg-surface-50 hover:bg-surface-100 border border-surface-200"}`}>
+                                      {isImage ? (
+                                        <img src={src} alt={a.fileName} className="block max-h-64 max-w-full w-full object-cover" />
+                                      ) : (
+                                        <span className="flex items-center gap-2 px-2.5 py-2 text-[11px] font-semibold">
+                                          <FileText size={14} />
+                                          <span className="truncate max-w-[170px]">{a.fileName}</span>
+                                          <span className="opacity-60 shrink-0">{(a.size / 1024).toFixed(0)} Ko</span>
+                                        </span>
+                                      )}
+                                    </a>
+                                  );
+                                })}
                               </div>
                             )}
                             <div className={`flex items-center justify-end gap-1 mt-1 text-[9px] ${mine ? "text-primary-100/80" : "text-surface-400"}`}>
-                              <span>{formatTime(m.createdAt)}</span>
-                              {mine && lastOutgoingId === m.id && <span title="Vu" className="inline-flex"><CheckCheck size={12} /></span>}
+                              <span>{m.pending ? "Envoi…" : formatTime(m.createdAt)}</span>
+                              {mine && !m.pending && lastOutgoingId === m.id && <span title="Vu" className="inline-flex"><CheckCheck size={12} /></span>}
                             </div>
                           </>
                         )}
@@ -681,8 +715,10 @@ export default function MessagesPanel({ embedded = false }: MessagesPanelProps) 
               ) : (
                 <div className="space-y-1.5">
                   {attachments.map((a: any) => (
-                    <a key={a.id} href={conversationAttachmentUrl(a.id)} target="_blank" rel="noreferrer" className="flex items-center gap-2 p-2 rounded-lg bg-surface-50 hover:bg-surface-100 transition-colors">
-                      {a.mimeType?.startsWith("image/") ? <ImageIcon size={14} className="text-primary-600" /> : <FileText size={14} className="text-primary-600" />}
+                    <a key={a.id} href={a.localUrl || conversationAttachmentUrl(a.id)} target="_blank" rel="noreferrer" className="flex items-center gap-2 p-2 rounded-lg bg-surface-50 hover:bg-surface-100 transition-colors">
+                      {a.mimeType?.startsWith("image/") && (a.localUrl || conversationAttachmentUrl(a.id))
+                        ? <img src={a.localUrl || conversationAttachmentUrl(a.id)} alt={a.fileName} className="w-8 h-8 rounded object-cover shrink-0" />
+                        : a.mimeType?.startsWith("image/") ? <ImageIcon size={14} className="text-primary-600" /> : <FileText size={14} className="text-primary-600" />}
                       <span className="text-[10px] font-semibold text-ink-900 truncate flex-1">{a.fileName}</span>
                       <span className="text-[9px] text-surface-400">{formatListTime(a.createdAt)}</span>
                     </a>

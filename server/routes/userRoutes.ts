@@ -5,6 +5,7 @@ import fs from 'fs';
 import crypto from 'crypto';
 import { fileURLToPath } from 'url';
 import { getUsers, createUser, updateUser, deleteUser, updateMyProfile } from '../controllers/userController';
+import { initStudentEditOtp, resendStudentEditOtp, confirmStudentEditOtp } from '../controllers/studentEditController';
 import { authenticateToken, requireRole } from '../middleware/authMiddleware';
 import prisma from '../utils/prisma';
 
@@ -50,6 +51,9 @@ router.post('/me/image', upload.single('image'), async (req: Request, res: Respo
 });
 router.get('/', requireRole(['ADMIN']), getUsers);
 router.post('/', requireRole(['ADMIN']), createUser);
+router.post('/:id/edit-otp/init', requireRole(['ADMIN']), initStudentEditOtp);
+router.post('/:id/edit-otp/resend', requireRole(['ADMIN']), resendStudentEditOtp);
+router.post('/:id/edit-otp/confirm', requireRole(['ADMIN']), confirmStudentEditOtp);
 router.put('/:id', requireRole(['ADMIN']), updateUser);
 router.delete('/:id', requireRole(['ADMIN']), deleteUser);
 

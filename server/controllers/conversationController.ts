@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import multer from 'multer';
 import prisma from '../utils/prisma';
 import { logger } from '../utils/logger';
+import { notifyChatRecipients } from './notificationController';
 
 export const chatUpload = multer({
   storage: multer.memoryStorage(),
@@ -183,6 +184,13 @@ export const postMessage = async (req: Request, res: Response) => {
       },
     });
 
+    await notifyChatRecipients({
+      conversationId: id,
+      senderId: req.user.id,
+      messageId: message.id,
+      senderName: message.sender?.name || req.user.name || 'Quelqu’un',
+      content: message.content,
+    });
     await prisma.conversation.update({ where: { id }, data: { updatedAt: new Date() } });
     res.status(201).json(message);
   } catch (error: any) {
@@ -216,6 +224,13 @@ export const uploadChatAttachment = async (req: Request, res: Response) => {
         sender: { select: { id: true, name: true, image: true, role: true } },
         attachments: { select: { id: true, fileName: true, mimeType: true, size: true } },
       },
+    });
+    await notifyChatRecipients({
+      conversationId: id,
+      senderId: req.user.id,
+      messageId: message.id,
+      senderName: message.sender?.name || req.user.name || 'Quelqu’un',
+      content: message.content || 'Pièce jointe',
     });
     await prisma.conversation.update({ where: { id }, data: { updatedAt: new Date() } });
     res.status(201).json(message);

@@ -556,14 +556,13 @@ export default function ApexDashboardShell({
                         <p className="truncate text-sm font-medium">{user?.name || 'Administrateur'}</p>
                         <p className="truncate text-xs text-muted-foreground">{user?.email || ''}</p>
                       </div>
-                      <div className="p-1.5">
-                        <button type="button" onClick={() => { setProfileOpen(false); onProfile?.(); }} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-foreground hover:bg-accent">
-                          <User className="h-4 w-4 text-muted-foreground" /> Profil
-                        </button>
-                        <button type="button" onClick={() => { setProfileOpen(false); onProfile?.(); }} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-foreground hover:bg-accent">
-                          <Settings className="h-4 w-4 text-muted-foreground" /> Paramètres
-                        </button>
-                      </div>
+                      {onProfile && (
+                        <div className="p-1.5">
+                          <button type="button" onClick={() => { setProfileOpen(false); onProfile(); }} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-foreground hover:bg-accent">
+                            <User className="h-4 w-4 text-muted-foreground" /> Mon profil
+                          </button>
+                        </div>
+                      )}
                       <div className="border-t border-border p-1.5">
                         <button type="button" onClick={onLogout} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-destructive hover:bg-destructive/10">
                           <LogOut className="h-4 w-4" /> Déconnexion

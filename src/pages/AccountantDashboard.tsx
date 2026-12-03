@@ -15,6 +15,7 @@ import TeacherSessionsView from "../components/TeacherSessionsView";
 import TeacherSalariesView from "../components/TeacherSalariesView";
 import MessagesPanel from "../components/MessagesPanel";
 import ApexDashboardShell from "../components/dashboard/ApexDashboardShell";
+import { useLiveNotifications } from "../hooks/useLiveNotifications";
 import { generateInvoiceReport } from "../utils/pdf";
 
 const EXPENSE_CATEGORIES = [
@@ -133,6 +134,10 @@ export default function AccountantDashboard() {
   useEffect(() => { loadData(); }, [loadData]);
   useEffect(() => { localStorage.setItem('accountantTab', activeTab); }, [activeTab]);
   useEffect(() => { localStorage.setItem('accDashboardTab', dashboardTab); }, [dashboardTab]);
+  useLiveNotifications((newNotif) => {
+    setNotifs(prev => prev.some(n => n.id === newNotif.id) ? prev : [newNotif, ...prev]);
+  });
+
   const unreadCount = notifs.filter(n => !n.isRead).length;
 
   const handleLogout = async () => {

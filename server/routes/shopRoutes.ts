@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import multer from 'multer';
 import rateLimit from 'express-rate-limit';
-import { getProducts, getProductById, getAllProducts, createProduct, updateProduct, deleteProduct, getOrders, createOrder, updateOrderStatus, getStudentOrders, uploadProductImage, getProductReviews, createReview } from '../controllers/shopController';
+import { getProducts, getProductById, getAllProducts, createProduct, updateProduct, deleteProduct, getOrders, createOrder, updateOrderStatus, getStudentOrders, cancelShopOrder, retryShopPayment, getShopPaymentStatus, uploadProductImage, getProductReviews, createReview } from '../controllers/shopController';
 import { authenticateToken, requireRole } from '../middleware/authMiddleware';
 
 // Les images sont stockées en base (table ProductImage) : multer garde le fichier
@@ -45,6 +45,9 @@ router.post('/products/:id/reviews', authenticateToken, createReview);
 
 // Student routes
 router.get('/my-orders', authenticateToken, getStudentOrders);
+router.post('/orders/:id/cancel', authenticateToken, cancelShopOrder);
+router.post('/orders/:id/retry-payment', authenticateToken, retryShopPayment);
+router.get('/payment-status/:reference', authenticateToken, getShopPaymentStatus);
 
 // Admin/Secretary routes for Products
 router.get('/admin/products', authenticateToken, requireRole(['ADMIN', 'SECRETARY']), getAllProducts);

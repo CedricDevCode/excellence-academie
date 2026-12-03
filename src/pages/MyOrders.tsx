@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Package, Loader2, Clock, ChevronDown, X, Star } from 'lucide-react';
+import { Package, Loader2, Clock, ChevronDown, X, Star, RotateCcw, XCircle } from 'lucide-react';
 import api, { getMe } from '../utils/api';
 
 function getProductImg(imageUrl: string | null | undefined): string {
@@ -20,6 +20,7 @@ const STATUS_LABELS: Record<string, string> = {
   PROCESSING: 'En cours',
   SHIPPED: 'Expédiée',
   DELIVERED: 'Livrée',
+  FAILED: 'Paiement échoué',
   CANCELLED: 'Annulée',
 };
 
@@ -29,6 +30,7 @@ const STATUS_COLORS: Record<string, string> = {
   PROCESSING: 'text-primary-600 bg-primary-50 border-primary-200',
   SHIPPED: 'text-accent-700 bg-accent-50 border-accent-200',
   DELIVERED: 'text-green-700 bg-green-100 border-green-300',
+  FAILED: 'text-orange-700 bg-orange-50 border-orange-200',
   CANCELLED: 'text-red-600 bg-red-50 border-red-200',
 };
 
@@ -43,13 +45,18 @@ export default function MyOrders() {
   const [reviewRating, setReviewRating] = useState(0);
   const [reviewComment, setReviewComment] = useState('');
   const [submittingReview, setSubmittingReview] = useState(false);
+  const [busyOrderId, setBusyOrderId] = useState<string | null>(null);
   const redirecting = useRef(false);
+
+  const loadOrders = async () => {
+    const res = await api.get('/shop/my-orders');
+    setOrders(res.data);
+  };
 
   useEffect(() => {
     if (redirecting.current) return;
     getMe()
-      .then(() => api.get('/shop/my-orders'))
-      .then(res => setOrders(res.data))
+      .then(() => loadOrders())
       .catch(() => {
         if (!redirecting.current) {
           redirecting.current = true;
@@ -58,6 +65,33 @@ export default function MyOrders() {
       })
       .finally(() => setLoading(false));
   }, []);
+
+  const handleCancel = async (id: string) => {
+    if (!window.confirm('Annuler cette commande ? Les articles seront remis en stock.')) return;
+    setBusyOrderId(id);
+    setError('');
+    try {
+      await api.post(`/shop/orders/${id}/cancel`);
+      await loadOrders();
+    } catch (err: any) {
+      setError(err?.message || 'Impossible d\'annuler la commande');
+    } finally {
+      setBusyOrderId(null);
+    }
+  };
+
+  const handleRetryPayment = async (id: string) => {
+    setBusyOrderId(id);
+    setError('');
+    try {
+      const res = await api.post(`/shop/orders/${id}/retry-payment`);
+      if (res.data?.checkoutUrl) window.location.href = res.data.checkoutUrl;
+    } catch (err: any) {
+      setError(err?.message || 'Impossible de reprendre le paiement');
+    } finally {
+      setBusyOrderId(null);
+    }
+  };
 
   const submitReview = async () => {
     if (!reviewModal || reviewRating < 1) return;
@@ -105,9 +139,11 @@ export default function MyOrders() {
             {[
               { val: 'all', label: 'Toutes' },
               { val: 'PENDING', label: 'En attente' },
+              { val: 'FAILED', label: 'Échouées' },
               { val: 'PAID', label: 'Payées' },
               { val: 'SHIPPED', label: 'Expédiées' },
               { val: 'DELIVERED', label: 'Livrées' },
+              { val: 'CANCELLED', label: 'Annulées' },
             ].map(f => (
               <button key={f.val} onClick={() => setFilter(f.val)}
                 className={`px-3 py-1.5 text-xs font-semibold rounded-lg border transition-colors cursor-pointer ${filter === f.val ? 'bg-primary-600 text-white border-primary-600' : 'bg-white text-gray-600 border-gray-200 hover:border-primary-600'}`}>
@@ -152,6 +188,28 @@ export default function MyOrders() {
                     <span>{order.items?.length || 0} article{(order.items?.length || 0) > 1 ? 's' : ''}</span>
                     <span>{order.paymentMethod}</span>
                   </div>
+
+                  {['PENDING', 'FAILED'].includes(order.status) && (
+                    <div className="flex flex-wrap items-center gap-2 mt-3 pt-3 border-t border-gray-50">
+                      {order.paymentMethod !== 'ESPECES' && (
+                        <button
+                          onClick={() => handleRetryPayment(order.id)}
+                          disabled={busyOrderId === order.id}
+                          className="flex items-center gap-1.5 px-3.5 py-2 bg-primary-600 text-white text-xs font-bold rounded-lg hover:bg-primary-700 disabled:opacity-50 transition-colors cursor-pointer"
+                        >
+                          {busyOrderId === order.id ? <Loader2 size={14} className="animate-spin" /> : <RotateCcw size={14} />}
+                          Poursuivre le paiement
+                        </button>
+                      )}
+                      <button
+                        onClick={() => handleCancel(order.id)}
+                        disabled={busyOrderId === order.id}
+                        className="flex items-center gap-1.5 px-3.5 py-2 border border-red-200 text-red-600 text-xs font-bold rounded-lg hover:bg-red-50 disabled:opacity-50 transition-colors cursor-pointer"
+                      >
+                        <XCircle size={14} /> Annuler la commande
+                      </button>
+                    </div>
+                  )}
 
                   {expandedOrder === order.id && (
                     <div className="mt-4 pt-4 border-t border-gray-100 space-y-3">

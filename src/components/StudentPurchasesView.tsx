@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import api from '../utils/api';
 import { Package, Truck, CheckCircle, Clock, XCircle, ShoppingBag } from 'lucide-react';
 
@@ -7,6 +8,7 @@ const STATUS_FLOW: Record<string, { label: string; icon: any; textClass: string;
   PAID: { label: 'Payée', icon: CheckCircle, textClass: 'text-primary-500', bgClass: 'bg-primary-100', step: 2 },
   SHIPPED: { label: 'Expédiée', icon: Truck, textClass: 'text-accent-700', bgClass: 'bg-accent-100', step: 3 },
   DELIVERED: { label: 'Livrée', icon: Package, textClass: 'text-green-500', bgClass: 'bg-green-100', step: 4 },
+  FAILED: { label: 'Paiement échoué', icon: XCircle, textClass: 'text-orange-600', bgClass: 'bg-orange-100', step: 0 },
   CANCELLED: { label: 'Annulée', icon: XCircle, textClass: 'text-red-500', bgClass: 'bg-red-100', step: 0 },
 };
 
@@ -132,6 +134,15 @@ export default function StudentPurchasesView() {
                   <div><span className="font-semibold">Paiement :</span> {order.paymentMethod || 'Non spécifié'}</div>
                   <div><span className="font-semibold">Réf. paiement :</span> {order.geniusPayReference || '—'}</div>
                 </div>
+
+                {['PENDING', 'FAILED'].includes(order.status) && (
+                  <Link
+                    to="/my-orders"
+                    className="mt-3 inline-block w-full text-center py-2.5 px-4 bg-primary-600 hover:bg-primary-700 text-white text-xs font-bold rounded-lg transition-colors"
+                  >
+                    Poursuivre le paiement ou annuler
+                  </Link>
+                )}
               </div>
             )}
           </div>

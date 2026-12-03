@@ -272,7 +272,11 @@ export const handleWebhook = async (req: Request, res: Response) => {
         const orderId = metadata.order_id;
         if (orderId) {
           const updated = await prisma.shopOrder.updateMany({
-            where: { id: String(orderId), status: { not: 'PAID' } },
+            where: {
+              id: String(orderId),
+              status: { in: ['PENDING', 'FAILED'] },
+              ...(reference ? { geniusPayReference: reference } : {}),
+            },
             data: { status: 'PAID' },
           });
           if (updated.count > 0) {
@@ -495,6 +499,13 @@ export const handleWebhook = async (req: Request, res: Response) => {
       if (reference) {
         await prisma.payment.updateMany({
           where: { geniusPayReference: reference, status: 'PENDING' },
+          data: { status: 'FAILED' },
+        });
+      }
+
+      if (metadata.action === 'shop_order' && metadata.order_id) {
+        await prisma.shopOrder.updateMany({
+          where: { id: String(metadata.order_id), status: 'PENDING' },
           data: { status: 'FAILED' },
         });
       }

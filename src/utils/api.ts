@@ -270,6 +270,28 @@ export const updateUser = async (id: string, data: UpdateUserData) => {
   return res.json();
 };
 
+export const initStudentEditOtp = async (id: string, changes: any) => {
+  const res = await authFetch(`${API_BASE_URL}/users/${id}/edit-otp/init`, {
+    method: 'POST', body: JSON.stringify(changes),
+  });
+  if (!res.ok) { const body = await res.json().catch(() => null); throw new Error(body?.error || 'Impossible d’envoyer le code OTP'); }
+  return res.json();
+};
+
+export const resendStudentEditOtp = async (id: string) => {
+  const res = await authFetch(`${API_BASE_URL}/users/${id}/edit-otp/resend`, { method: 'POST' });
+  if (!res.ok) { const body = await res.json().catch(() => null); throw new Error(body?.error || 'Impossible de renvoyer le code'); }
+  return res.json();
+};
+
+export const confirmStudentEditOtp = async (id: string, otp: string) => {
+  const res = await authFetch(`${API_BASE_URL}/users/${id}/edit-otp/confirm`, {
+    method: 'POST', body: JSON.stringify({ otp }),
+  });
+  if (!res.ok) { const body = await res.json().catch(() => null); throw new Error(body?.error || 'Impossible d’appliquer les modifications'); }
+  return res.json();
+};
+
 export const deleteUser = async (id: string) => {
   const res = await authFetch(`${API_BASE_URL}/users/${id}`, {
     method: 'DELETE',
@@ -426,6 +448,18 @@ export const generateReceipt = async (paymentId: string) => {
     method: 'POST',
   });
   if (!res.ok) throw new Error('Failed to generate receipt');
+  return res.json();
+};
+
+export const sendPaymentReceipt = async (paymentId: string, email?: string) => {
+  const res = await authFetch(`${API_BASE_URL}/receipts/${paymentId}/send`, {
+    method: 'POST',
+    body: email ? JSON.stringify({ email }) : undefined,
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => null);
+    throw new Error(body?.error || "Échec de l'envoi du reçu");
+  }
   return res.json();
 };
 

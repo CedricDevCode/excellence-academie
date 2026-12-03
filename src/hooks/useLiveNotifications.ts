@@ -7,6 +7,7 @@ export interface LiveNotificationData {
   title: string;
   message: string;
   createdAt?: string;
+  isRead?: boolean;
 }
 
 const API_BASE_URL = (import.meta as any).env?.VITE_API_URL || '/api';
@@ -77,11 +78,13 @@ export function useLiveNotifications(onNewNotification?: (notif: LiveNotificatio
                   // Show instant toast notification
                   toast('info', `🔔 ${parsed.title}: ${parsed.message}`);
 
+                  const notification: LiveNotificationData = { ...parsed, isRead: false };
+
                   // Dispatch global event for open dashboards to update badge counts
-                  window.dispatchEvent(new CustomEvent('newNotificationReceived', { detail: parsed }));
+                  window.dispatchEvent(new CustomEvent('newNotificationReceived', { detail: notification }));
 
                   // Call local callback if provided
-                  onNewNotifRef.current?.(parsed);
+                  onNewNotifRef.current?.(notification);
                 }
               } catch (err) {
                 // Ignore parse errors on keepalive

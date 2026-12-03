@@ -8,7 +8,9 @@ import {
   fetchUsers, fetchStudents, createUser, updateUser, deleteUser, registerStudent, registerAndPay,
   sendBulkNotification, fetchCourses, fetchPaymentsByUser, fetchSubscriptionsByUser,
   initCashPayment, confirmCashPayment, resendCashPaymentOtp,
-  initRegistrationCompletion, confirmRegistrationCompletion, resendRegistrationCompletionOtp
+  initRegistrationCompletion, confirmRegistrationCompletion, resendRegistrationCompletionOtp,
+  generateReceipt, sendPaymentReceipt,
+  initStudentEditOtp, resendStudentEditOtp, confirmStudentEditOtp
 } from "../../utils/api";
 import OtpCountdown from "../OtpCountdown";
 import { useToast } from "../Toast";
@@ -17,6 +19,7 @@ import LoadingSpinner from "./LoadingSpinner";
 import StudentRegistrationForm from "../StudentRegistrationForm";
 import { calcRegistrationTotal, calcMonthlyTotal, PAYS, VILLES, isDiaspora } from "../../constants/student";
 
+import { generateStudentReport, generateStudentListReport } from "../../utils/pdf";
 import { generateTempPassword } from "./helpers";
 import { useStudents, useCourses, useInvalidate } from "../../hooks/queries";
 
@@ -28,6 +31,7 @@ function StudentsView() {
   const [selectedMode, setSelectedMode] = useState("");
   const [selectedCity, setSelectedCity] = useState("");
   const [dateFilter, setDateFilter] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -41,7 +45,16 @@ function StudentsView() {
   const [courses, setCourses] = useState<any[]>([]);
   const [showEditModal, setShowEditModal] = useState(false);
   const [editingStudent, setEditingStudent] = useState<any>(null);
-  const [editForm, setEditForm] = useState({ nom: '', prenom: '', email: '', telephone: '', ville: '', pays: '', isActive: true, courseIds: [] as string[] });
+  const [editForm, setEditForm] = useState({
+    nom: '', prenom: '', email: '', telephone: '', ville: '', pays: '', isActive: true, courseIds: [] as string[],
+    dateInscription: '', nextPayment: '', remiseAmount: '', remiseNote: '',
+  });
+  const [editOtpSent, setEditOtpSent] = useState(false);
+  const [editOtp, setEditOtp] = useState('');
+  const [editOtpExpiresAt, setEditOtpExpiresAt] = useState(0);
+  const [editOtpEmail, setEditOtpEmail] = useState('');
+  const [editOtpError, setEditOtpError] = useState<string | null>(null);
+  const [editOtpBusy, setEditOtpBusy] = useState(false);
 
   const [showPaymentsModal, setShowPaymentsModal] = useState(false);
   const [paymentsStudent, setPaymentsStudent] = useState<any>(null);
@@ -49,6 +62,7 @@ function StudentsView() {
   const [studentSubscriptions, setStudentSubscriptions] = useState<any[]>([]);
   const [paymentsLoading, setPaymentsLoading] = useState(false);
   const [paymentsTab, setPaymentsTab] = useState<'paid' | 'unpaid' | 'upcoming'>('paid');
+  const [sendingReceiptId, setSendingReceiptId] = useState<string | null>(null);
   const { toast } = useToast();
 
   // Suppression étudiant : modale de confirmation premium
@@ -182,6 +196,35 @@ function StudentsView() {
     } finally {
       setCompletionLoading(false);
     }
+  };
+
+  const downloadReceipt = async (payment: any) => {
+    try {
+      const receipt = await generateReceipt(payment.id);
+      const html = `<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Reçu ${payment.receiptNumber || ''}</title></head><body style="font-family:sans-serif;padding:32px">${receipt.content}</body></html>`;
+      const url = URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' }));
+      window.open(url, '_blank');
+      window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch {
+      toast('error', 'Impossible de générer le reçu');
+    }
+  };
+
+  const sendReceipt = async (payment: any) => {
+    setSendingReceiptId(payment.id);
+    try {
+      await sendPaymentReceipt(payment.id);
+      toast('success', 'Reçu envoyé à l\'étudiant par email');
+    } catch (err: any) {
+      toast('error', err?.message || 'Impossible d\'envoyer le reçu');
+    } finally {
+      setSendingReceiptId(null);
+    }
+  };
+
+  const downloadStudentReport = async () => {
+    if (!paymentsStudent) return;
+    await generateStudentReport(paymentsStudent, studentPayments, studentSubscriptions);
   };
 
   const openCashPay = (sub: any) => {
@@ -398,11 +441,31 @@ function StudentsView() {
         }
       }
 
+      // 5. Filtre de régularité (à jour / en retard)
+      if (statusFilter) {
+        const echeance = getStudentEcheance(u);
+        const isLate = echeance ? echeance.diffDays < 0 : true;
+        if (statusFilter === 'up_to_date' && isLate) return false;
+        if (statusFilter === 'late' && !isLate) return false;
+      }
+
       return true;
     });
-  }, [users, search, selectedCourse, selectedMode, selectedCity, dateFilter, startDate, endDate]);
+  }, [users, search, selectedCourse, selectedMode, selectedCity, dateFilter, statusFilter, startDate, endDate]);
 
-  const hasActiveFilters = Boolean(search || selectedCourse || selectedMode || selectedCity || dateFilter || startDate || endDate);
+  const hasActiveFilters = Boolean(search || selectedCourse || selectedMode || selectedCity || dateFilter || statusFilter || startDate || endDate);
+
+  const printStudentList = () => {
+    const filters = [
+      selectedCourse && `Formation: ${selectedCourse}`,
+      selectedMode && `Formule: ${selectedMode}`,
+      selectedCity && `Ville: ${selectedCity}`,
+      statusFilter === 'up_to_date' && 'À jour',
+      statusFilter === 'late' && 'Non à jour',
+      dateFilter && `Date: ${dateFilter}`,
+    ].filter(Boolean).join(' • ') || 'Aucun';
+    generateStudentListReport(filtered, filters);
+  };
 
   const resetFilters = () => {
     setSearch("");
@@ -410,6 +473,7 @@ function StudentsView() {
     setSelectedMode("");
     setSelectedCity("");
     setDateFilter("");
+    setStatusFilter("");
     setStartDate("");
     setEndDate("");
   };
@@ -480,7 +544,16 @@ function StudentsView() {
       pays: student.pays || '',
       isActive: student.isActive !== false,
       courseIds: getStudentCourses(student).map((c: any) => c.id),
+      dateInscription: student.createdAt ? new Date(student.createdAt).toISOString().slice(0, 10) : '',
+      nextPayment: student.subscriptions?.find((s: any) => s.status === 'ACTIVE')?.nextPayment
+        ? new Date(student.subscriptions.find((s: any) => s.status === 'ACTIVE').nextPayment).toISOString().slice(0, 10)
+        : '',
+      remiseAmount: '',
+      remiseNote: '',
     });
+    setEditOtpSent(false);
+    setEditOtp('');
+    setEditOtpError(null);
     setShowEditModal(true);
   };
 
@@ -488,24 +561,63 @@ function StudentsView() {
     e.preventDefault();
     if (!editingStudent) return;
     setSubmitting(true);
+    setEditOtpError(null);
     try {
-      await updateUser(editingStudent.id, {
-        prenom: editForm.prenom,
-        nom: editForm.nom,
+      const result = await initStudentEditOtp(editingStudent.id, {
+        name: `${editForm.prenom} ${editForm.nom}`.trim(),
         email: editForm.email,
         telephone: editForm.telephone,
         ville: editForm.ville,
         pays: editForm.pays,
+        isActive: editForm.isActive,
         courseIds: editForm.courseIds,
+        dateInscription: editForm.dateInscription || undefined,
+        nextPayment: editForm.nextPayment || undefined,
+        ...(editForm.remiseAmount ? { remiseAmount: editForm.remiseAmount, remiseNote: editForm.remiseNote } : {}),
       });
+      setEditOtpEmail(result.otpEmail || '');
+      setEditOtpExpiresAt(result.expiresAt || Date.now() + 15 * 60 * 1000);
+      setEditOtpSent(true);
+      toast('info', 'Code OTP envoyé à la boîte de l’établissement');
+    } catch (err: any) {
+      setEditOtpError(err?.message || 'Impossible d’envoyer le code OTP');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const confirmEditWithOtp = async () => {
+    if (!editingStudent || editOtp.length < 6) {
+      setEditOtpError('Veuillez saisir le code OTP à 6 chiffres.');
+      return;
+    }
+    setEditOtpBusy(true);
+    setEditOtpError(null);
+    try {
+      await confirmStudentEditOtp(editingStudent.id, editOtp);
       loadUsers();
       setShowEditModal(false);
       setEditingStudent(null);
+      setEditOtpSent(false);
       toast('success', 'Étudiant modifié avec succès');
     } catch (err: any) {
-      toast('error', err?.message || 'Erreur lors de la modification');
+      setEditOtpError(err?.message || 'Impossible d’appliquer les modifications');
     } finally {
-      setSubmitting(false);
+      setEditOtpBusy(false);
+    }
+  };
+
+  const resendEditOtp = async () => {
+    if (!editingStudent) return;
+    setEditOtpBusy(true);
+    try {
+      const result = await resendStudentEditOtp(editingStudent.id);
+      setEditOtpExpiresAt(result.expiresAt || Date.now() + 15 * 60 * 1000);
+      toast('success', 'Nouveau code OTP envoyé');
+    } catch (err: any) {
+      setEditOtpError(err?.message || 'Impossible de renvoyer le code');
+    } finally {
+      setEditOtpBusy(false);
     }
   };
 
@@ -690,6 +802,19 @@ function StudentsView() {
                     <option value="custom">Periode personnalisee...</option>
                   </select>
                 </div>
+
+                {/* 6. Filtre de régularité */}
+                <div className="relative">
+                  <select
+                    value={statusFilter}
+                    onChange={e => setStatusFilter(e.target.value)}
+                    className="w-full px-3 py-2.5 bg-white border border-gray-200 rounded-xl text-sm focus:border-[#c97e00] focus:outline-none transition-all text-gray-700 font-medium shadow-xs"
+                  >
+                    <option value="">✅ Tous les statuts</option>
+                    <option value="up_to_date">Étudiants à jour</option>
+                    <option value="late">Étudiants non à jour</option>
+                  </select>
+                </div>
               </div>
 
               {/* Sélecteurs de date personnalisée si "custom" */}
@@ -713,6 +838,13 @@ function StudentsView() {
                   />
                 </div>
               )}
+
+              <div className="flex justify-end pt-2">
+                <button type="button" onClick={printStudentList}
+                  className="flex items-center gap-2 px-4 py-2.5 bg-primary-600 text-white text-xs font-bold rounded-lg hover:bg-primary-700 transition-colors cursor-pointer">
+                  <Download size={15} /> Imprimer la liste ({filtered.length})
+                </button>
+              </div>
 
               {/* Barre de réinitialisation si filtre actif */}
               {hasActiveFilters && (
@@ -966,10 +1098,16 @@ function StudentsView() {
                     </div>
                   </div>
                 </div>
-                <button onClick={() => { setShowPaymentsModal(false); setPaymentsStudent(null); }}
-                  className="w-9 h-9 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center text-white transition-colors shrink-0">
-                  <X size={18} />
-                </button>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button type="button" onClick={downloadStudentReport}
+                    className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white/15 hover:bg-white/25 text-white text-xs font-bold transition-colors cursor-pointer">
+                    <Download size={15} /> Fiche PDF
+                  </button>
+                  <button onClick={() => { setShowPaymentsModal(false); setPaymentsStudent(null); }}
+                    className="w-9 h-9 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center text-white transition-colors shrink-0">
+                    <X size={18} />
+                  </button>
+                </div>
               </div>
               {/* Summary KPIs */}
               {!paymentsLoading && (
@@ -1067,10 +1205,20 @@ function StudentsView() {
                                   <span>{new Date(p.createdAt).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' })}</span>
                                 </div>
                               </div>
-                              <div className="text-right shrink-0">
+                              <div className="flex flex-col items-end gap-1 shrink-0">
                                 {p.receiptNumber && (
                                   <span className="text-[10px] text-gray-400 font-mono">Recu: {p.receiptNumber}</span>
                                 )}
+                                <div className="flex items-center gap-1">
+                                  <button type="button" onClick={() => downloadReceipt(p)} title="Télécharger le reçu"
+                                    className="p-1.5 rounded-lg text-[#c97e00] hover:bg-[#fff0c2] transition-colors cursor-pointer">
+                                    <Download size={15} />
+                                  </button>
+                                  <button type="button" onClick={() => sendReceipt(p)} disabled={sendingReceiptId === p.id} title="Envoyer le reçu par email"
+                                    className="p-1.5 rounded-lg text-[#187f44] hover:bg-green-50 transition-colors disabled:opacity-50 cursor-pointer">
+                                    {sendingReceiptId === p.id ? <Loader2 size={15} className="animate-spin" /> : <Send size={15} />}
+                                  </button>
+                                </div>
                               </div>
                             </div>
                           ))}
@@ -1502,6 +1650,23 @@ function StudentsView() {
               <button onClick={() => { setShowEditModal(false); setEditingStudent(null); }} className="text-amber-100 hover:text-white bg-white/10 hover:bg-white/20 rounded p-2 transition-colors shrink-0" aria-label="Fermer"><X size={18} /></button>
             </div>
             <form onSubmit={handleEditSubmit} className="flex flex-col h-full overflow-hidden">
+              {editOtpSent ? (
+                <div className="p-6 space-y-4 overflow-y-auto flex-1">
+                  <div className="rounded-xl border border-primary-200 bg-primary-50 p-4 text-sm text-primary-800">
+                    Un code OTP a été envoyé à <strong>{editOtpEmail}</strong>. Saisissez-le pour confirmer la modification des informations de l’étudiant.
+                  </div>
+                  <OtpCountdown expiresAt={editOtpExpiresAt} />
+                  {editOtpError && <p className="text-xs text-red-600">{editOtpError}</p>}
+                  <div>
+                    <label className="block text-[11px] font-bold text-surface-500 mb-1.5" htmlFor="edit-otp">Code OTP (6 chiffres)</label>
+                    <input id="edit-otp" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={editOtp}
+                      onChange={e => setEditOtp(e.target.value.replace(/\D/g, ''))}
+                      onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); confirmEditWithOtp(); } }}
+                      className="w-full tracking-[0.4em] text-center text-lg px-4 py-3 border border-surface-300 rounded-xl focus:outline-none focus:border-primary-600" />
+                  </div>
+                  <button type="button" onClick={resendEditOtp} disabled={editOtpBusy} className="text-xs font-bold text-primary-700 hover:underline disabled:opacity-50">Renvoyer le code</button>
+                </div>
+              ) : (
               <div className="p-6 space-y-5 overflow-y-auto flex-1">
                 {/* Identité */}
                 <div>
@@ -1555,6 +1720,29 @@ function StudentsView() {
                   </div>
                 </div>
 
+                {/* Dates et remise */}
+                <div>
+                  <p className="text-[10px] font-black uppercase tracking-[0.14em] text-surface-400 mb-2 flex items-center gap-1.5"><Calendar size={11} /> Dates et remise</p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-[11px] font-bold text-surface-500 mb-1.5" htmlFor="edit-date-inscription">Date d’inscription</label>
+                      <input id="edit-date-inscription" type="date" value={editForm.dateInscription} onChange={e => setEditForm({ ...editForm, dateInscription: e.target.value })} className="w-full px-4 py-2.5 bg-surface-50/60 border border-surface-300 rounded-xl text-sm focus:outline-none" />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-bold text-surface-500 mb-1.5" htmlFor="edit-next-payment">Prochaine échéance mensualité</label>
+                      <input id="edit-next-payment" type="date" value={editForm.nextPayment} onChange={e => setEditForm({ ...editForm, nextPayment: e.target.value })} className="w-full px-4 py-2.5 bg-surface-50/60 border border-surface-300 rounded-xl text-sm focus:outline-none" />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-bold text-surface-500 mb-1.5" htmlFor="edit-remise">Montant de la remise (FCFA)</label>
+                      <input id="edit-remise" type="number" min="0" value={editForm.remiseAmount} onChange={e => setEditForm({ ...editForm, remiseAmount: e.target.value })} placeholder="0" className="w-full px-4 py-2.5 bg-surface-50/60 border border-surface-300 rounded-xl text-sm focus:outline-none" />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-bold text-surface-500 mb-1.5" htmlFor="edit-remise-note">Motif de la remise</label>
+                      <input id="edit-remise-note" value={editForm.remiseNote} onChange={e => setEditForm({ ...editForm, remiseNote: e.target.value })} placeholder="Obligatoire si remise > 0" className="w-full px-4 py-2.5 bg-surface-50/60 border border-surface-300 rounded-xl text-sm focus:outline-none" />
+                    </div>
+                  </div>
+                </div>
+
                 {/* Formations */}
                 <div>
                   <p className="text-[10px] font-black uppercase tracking-[0.14em] text-surface-400 mb-2 flex items-center gap-1.5"><GraduationCap size={11} /> Formations</p>
@@ -1588,12 +1776,25 @@ function StudentsView() {
                   )}
                 </div>
               </div>
+              )}
               <div className="p-5 border-t border-surface-200 shrink-0 flex items-center justify-end gap-3 bg-surface-50/70">
-                <button type="button" onClick={() => { setShowEditModal(false); setEditingStudent(null); }} className="px-5 py-2.5 text-surface-500 hover:text-surface-800 font-semibold text-sm rounded hover:bg-surface-100 transition-colors">Annuler</button>
-                <button type="submit" disabled={submitting} className="flex items-center gap-2 bg-primary-600 text-white px-6 py-2.5 rounded font-bold text-sm hover:bg-primary-700 disabled:opacity-60 disabled:cursor-not-allowed transition-all shadow-sm hover:shadow-md">
-                  {submitting ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
-                  {submitting ? 'Enregistrement…' : 'Enregistrer'}
-                </button>
+                {editOtpSent ? (
+                  <>
+                    <button type="button" onClick={() => { setEditOtpSent(false); setEditOtp(''); setEditOtpError(null); }} className="px-5 py-2.5 text-surface-500 hover:text-surface-800 font-semibold text-sm rounded hover:bg-surface-100 transition-colors">Retour</button>
+                    <button type="button" onClick={confirmEditWithOtp} disabled={editOtpBusy} className="flex items-center gap-2 bg-primary-600 text-white px-6 py-2.5 rounded font-bold text-sm hover:bg-primary-700 disabled:opacity-60 disabled:cursor-not-allowed transition-all shadow-sm">
+                      {editOtpBusy ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
+                      {editOtpBusy ? 'Application…' : 'Confirmer la modification'}
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <button type="button" onClick={() => { setShowEditModal(false); setEditingStudent(null); }} className="px-5 py-2.5 text-surface-500 hover:text-surface-800 font-semibold text-sm rounded hover:bg-surface-100 transition-colors">Annuler</button>
+                    <button type="submit" disabled={submitting} className="flex items-center gap-2 bg-primary-600 text-white px-6 py-2.5 rounded font-bold text-sm hover:bg-primary-700 disabled:opacity-60 disabled:cursor-not-allowed transition-all shadow-sm hover:shadow-md">
+                      {submitting ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
+                      {submitting ? 'Envoi du code…' : 'Envoyer le code OTP'}
+                    </button>
+                  </>
+                )}
               </div>
             </form>
           </div>

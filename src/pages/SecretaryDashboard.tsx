@@ -1,13 +1,14 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { LogOut, Clock, DollarSign, Bell, Loader2, ShoppingCart, BookOpen, MessageSquare, Plus } from "lucide-react";
-import { getMe, logout as apiLogout, fetchNotifications, markNotificationRead } from "../utils/api";
+import { getMe, logout as apiLogout, fetchNotifications, markNotificationRead, markAllNotificationsRead } from "../utils/api";
 import TeacherSessionsView from "../components/TeacherSessionsView";
 import TeacherSalariesView from "../components/TeacherSalariesView";
 import ShopProductsView from "../components/ShopProductsView";
 import ShopOrdersView from "../components/ShopOrdersView";
 import MessagesPanel from "../components/MessagesPanel";
 import ApexDashboardShell from "../components/dashboard/ApexDashboardShell";
+import { useLiveNotifications } from "../hooks/useLiveNotifications";
 import { useToast } from "../components/Toast";
 
 const NAV_ITEMS = [
@@ -23,7 +24,16 @@ export default function SecretaryDashboard() {
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState("sessions");
   const [secSessionsTab, setSecSessionsTab] = useState(() => localStorage.getItem('secSessionsTab') || 'sessions');
+  const [notifs, setNotifs] = useState<any[]>([]);
   const { toast } = useToast();
+
+  useLiveNotifications((newNotif) => {
+    setNotifs(prev => prev.some(n => n.id === newNotif.id) ? prev : [newNotif, ...prev]);
+  });
+
+  useEffect(() => {
+    fetchNotifications().then(setNotifs).catch(() => {});
+  }, []);
 
   useEffect(() => {
     getMe().then(u => {
@@ -39,6 +49,24 @@ export default function SecretaryDashboard() {
   const handleLogout = async () => {
     await apiLogout();
     navigate('/');
+  };
+
+  const handleMarkRead = async (id: string) => {
+    try {
+      await markNotificationRead(id);
+      setNotifs(prev => prev.map(n => n.id === id ? { ...n, isRead: true } : n));
+    } catch {
+      toast('error', 'Erreur lors du marquage de la notification');
+    }
+  };
+
+  const handleMarkAllRead = async () => {
+    try {
+      await markAllNotificationsRead();
+      setNotifs(prev => prev.map(n => ({ ...n, isRead: true })));
+    } catch {
+      toast('error', 'Erreur lors du marquage des notifications');
+    }
   };
 
   if (loading) return (
@@ -68,7 +96,7 @@ export default function SecretaryDashboard() {
             {secSessionsTab === 'salaries' ? <TeacherSalariesView /> : <TeacherSessionsView />}
           </div>
         );
-      case 'notifs': return <NotifsView />;
+      case 'notifs': return <NotifsView notifs={notifs} onMarkRead={handleMarkRead} />;
       case 'messages': return <MessagesPanel embedded />;
       case 'shop_products': return <ShopProductsView />;
       case 'shop_orders': return <ShopOrdersView />;
@@ -85,6 +113,11 @@ export default function SecretaryDashboard() {
       navGroups={[{ category: "Administration", items: NAV_ITEMS }]}
       activeId={activeTab}
       onSelect={setActiveTab}
+      notifications={notifs}
+      unreadCount={notifs.filter((n: any) => !n.isRead).length}
+      onMarkAllRead={handleMarkAllRead}
+      onMarkRead={handleMarkRead}
+      onOpenNotifications={() => setActiveTab('notifs')}
       onLogout={handleLogout}
       primaryAction={{ label: "Nouvelle vente", onClick: () => setActiveTab('shop_products'), icon: <Plus size={14} /> }}
       extraNav={(
@@ -108,24 +141,7 @@ export default function SecretaryDashboard() {
   );
 }
 
-function NotifsView() {
-  const [notifs, setNotifs] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
-  const { toast } = useToast();
-
-  useEffect(() => {
-    fetchNotifications().then(setNotifs).catch(() => {}).finally(() => setLoading(false));
-  }, []);
-
-  const handleMarkRead = async (id: string) => {
-    try {
-      await markNotificationRead(id);
-      setNotifs(notifs.map(n => n.id === id ? { ...n, isRead: true } : n));
-    } catch { toast('error', 'Erreur'); }
-  };
-
-  if (loading) return <div className="flex justify-center py-8"><Loader2 size={24} className="animate-spin text-[#c97e00]" /></div>;
-
+function NotifsView({ notifs, onMarkRead }: { notifs: any[]; onMarkRead: (id: string) => void }) {
   return (
     <div className="bg-white rounded shadow-sm border border-gray-100">
       <div className="p-6 border-b border-gray-100">
@@ -143,7 +159,7 @@ function NotifsView() {
                 <p className="text-xs text-gray-300 mt-1">{new Date(n.createdAt).toLocaleDateString('fr-FR')}</p>
               </div>
               {!n.isRead && (
-                <button onClick={() => handleMarkRead(n.id)} className="text-xs text-[#c97e00] font-semibold hover:underline shrink-0">Marquer lue</button>
+                <button onClick={() => onMarkRead(n.id)} className="text-xs text-[#c97e00] font-semibold hover:underline shrink-0">Marquer lue</button>
               )}
             </div>
           ))

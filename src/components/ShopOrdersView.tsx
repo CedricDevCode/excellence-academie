@@ -78,6 +78,7 @@ export default function ShopOrdersView() {
                         o.status === 'PENDING' ? 'bg-orange-100 text-orange-700' : 
                         o.status === 'DELIVERED' ? 'bg-green-100 text-green-700' : 
                         o.status === 'SHIPPED' ? 'bg-accent-100 text-accent-700' : 
+                        o.status === 'FAILED' ? 'bg-red-100 text-red-700' :
                         'bg-surface-50 text-gray-700'}`}>
                       {o.status}
                     </span>
@@ -90,6 +91,7 @@ export default function ShopOrdersView() {
                     >
                       <option value="PENDING">En attente</option>
                       <option value="PAID">Payé</option>
+                      <option value="FAILED">Paiement échoué</option>
                       <option value="PROCESSING">En traitement</option>
                       <option value="SHIPPED">Expédié</option>
                       <option value="DELIVERED">Livré</option>

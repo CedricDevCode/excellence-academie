@@ -34,7 +34,7 @@ export default function ParentDashboard() {
   const [loadingChildData, setLoadingChildData] = useState(false);
 
   useLiveNotifications((newNotif) => {
-    setNotifications(prev => [newNotif, ...prev]);
+    setNotifications(prev => prev.some(n => n.id === newNotif.id) ? prev : [newNotif, ...prev]);
   });
 
   const unreadCount = notifications.filter((n: any) => !n.isRead).length;
